@@ -78,18 +78,10 @@ function generateDocumentDelete<
 
                     const deletedItems = toArray(fieldItem as ValidKey);
                     const relatedStore = tx.getStore(relation.to);
-                    const relatedKey = relation.relatedKey;
-                    const relatedRelation =
-                        relatedModel.getRelation(relatedKey);
-                    if (!relatedRelation)
+                    const reciprocal = relation.getReciprocal();
+                    if (!reciprocal.relation.isNullable()) {
                         throw new InvalidConfigError(
-                            `Relation '${
-                                relation.name
-                            }' has an invalid relation key '${relation.relatedKey}'`,
-                        );
-                    else if (!relatedRelation.isNullable()) {
-                        throw new InvalidConfigError(
-                            `Key '${relatedKey}' on model '${relation.to}': Non-optional relation cannot have the 'SetNull' action`,
+                            `Key '${reciprocal.key}' on model '${relation.to}': Non-optional relation cannot have the 'SetNull' action`,
                         );
                     }
 
@@ -100,16 +92,18 @@ function generateDocumentDelete<
                         // Ignore if it doesn't exist
                         if (!relatedItem) continue;
 
-                        const relatedField = relatedItem[relatedKey] as string;
+                        const relatedField = relatedItem[
+                            reciprocal.key
+                        ] as string;
 
                         // Search for the item's primaryKey
-                        if (relatedRelation.isArray) {
+                        if (reciprocal.relation.isArray) {
                             tx.assertIsArray(relatedField);
                             const index = relatedField.indexOf(primaryKeyValue);
                             if (index === -1) continue;
                             relatedField.splice(index, 1);
                         } else {
-                            relatedItem[relatedKey] = null;
+                            relatedItem[reciprocal.key] = null;
                         }
                         await relatedStore.put(relatedItem);
                     }
@@ -156,20 +150,13 @@ export async function deleteItems<
     client: DbClient<string, ModelNames, Models>,
     where?: WhereObject<ExtractFields<Models[Name]>, Models>,
     stopOnFirst: boolean = false,
-    _state: MutationState<ModelNames> = {},
+    state: MutationState<ModelNames> = {},
 ): Promise<number> {
-    const { singleton, finalStep = true } = _state;
+    const { singleton, finalStep = true } = state;
     const model = client.getModel(name);
-    const accessed = _state.tx
-        ? _state.tx.storeNames
-        : Array.from(model.getDeletedStores(client));
-
-    const tx = Transaction.create(
-        client.IDB,
-        accessed,
-        "readwrite",
-        _state.tx,
-    );
+    const accessed =
+        state.tx?.storeNames ?? Array.from(model.getDeletedStores(client));
+    const tx = state.tx ?? client.createTransaction("readwrite", accessed);
 
     return await tx.wrap(async (tx) => {
         const store = tx.getStore(name);

@@ -1,11 +1,5 @@
 import type { Arrayable, Dict, Keyof, Promisable } from "../util-types";
-import {
-    areDatesEqual,
-    identity,
-    isDict,
-    toArray,
-    unionSets,
-} from "../utils";
+import { areDatesEqual, identity, isDict, toArray, unionSets } from "../utils";
 import type { DbClient } from "./index.ts";
 import type {
     AddMutation,
@@ -15,7 +9,12 @@ import type {
 import type { QueryInput } from "./types/find";
 import type { Transaction } from "../transaction.js";
 import { InvalidItemError } from "../error";
-import { FieldTypes, ValidKey } from "../field/field-types";
+import {
+    ValidKey,
+    Property,
+    PrimaryKey,
+    BaseRelation,
+} from "../field";
 import { CollectionObject } from "../model";
 
 type WhereClauseElement =
@@ -115,68 +114,63 @@ export function generateSelector<
             if (!Object.hasOwn(item, key)) continue;
             if (!item[key]) continue;
 
-            switch (model.keyType(key)) {
-                case FieldTypes.Relation: {
-                    const relation = model.getRelation<ModelNames>(key)!;
-                    const subSelectFn =
-                        typeof item[key] === "object"
-                            ? generateSelector(
-                                  relation.to,
-                                  client as any,
-                                  item[key],
-                                  initTx,
-                              )
-                            : identity;
-                    if (relation.isArray) {
-                        const fn = async (ids: ValidKey[], tx: Tx) => {
-                            const result: Dict[] = [];
-                            const store = tx.getStore(relation.to);
-                            for (const id of ids) {
-                                const res = await subSelectFn(
-                                    await store.assertGet(id),
-                                    tx,
-                                );
-                                if (res) {
-                                    if (relation.isBidirectional) {
-                                        delete res[relation.relatedKey];
-                                    }
-                                    result.push(res);
-                                }
-                            }
-                            return result;
-                        };
-                        getters.push({
-                            key: key as Keyof<I>,
-                            getValue: fn as (
-                                value: Arrayable<ValidKey>,
-                                tx: Tx,
-                            ) => Promise<unknown>,
-                        });
-                    } else {
-                        const fn = async (id: ValidKey | null, tx: Tx) => {
-                            if (id == null) return null;
-                            return await subSelectFn(
-                                await tx.getStore(relation.to).assertGet(id),
+            const field = model.get(key);
+
+            if (BaseRelation.is(field)) {
+                const relation = model.getRelation<ModelNames>(key)!;
+                const subSelectFn =
+                    typeof item[key] === "object"
+                        ? generateSelector(
+                              relation.to,
+                              client as any,
+                              item[key],
+                              initTx,
+                          )
+                        : identity;
+                if (relation.isArray) {
+                    const fn = async (ids: ValidKey[], tx: Tx) => {
+                        const result: Dict[] = [];
+                        const store = tx.getStore(relation.to);
+                        for (const id of ids) {
+                            const res = await subSelectFn(
+                                await store.assertGet(id),
                                 tx,
                             );
-                        };
+                            if (res) {
+                                if (relation.isBidirectional) {
+                                    delete res[relation.getReciprocal().key];
+                                }
+                                result.push(res);
+                            }
+                        }
+                        return result;
+                    };
+                    getters.push({
+                        key: key as Keyof<I>,
+                        getValue: fn as (
+                            value: Arrayable<ValidKey>,
+                            tx: Tx,
+                        ) => Promise<unknown>,
+                    });
+                } else {
+                    const fn = async (id: ValidKey | null, tx: Tx) => {
+                        if (id == null) return null;
+                        return await subSelectFn(
+                            await tx.getStore(relation.to).assertGet(id),
+                            tx,
+                        );
+                    };
 
-                        getters.push({
-                            key: key as Keyof<I>,
-                            getValue: fn as (
-                                value: Arrayable<ValidKey>,
-                                tx: Tx,
-                            ) => Promise<unknown>,
-                        });
-                    }
-                    break;
+                    getters.push({
+                        key: key as Keyof<I>,
+                        getValue: fn as (
+                            value: Arrayable<ValidKey>,
+                            tx: Tx,
+                        ) => Promise<unknown>,
+                    });
                 }
-                case FieldTypes.Property:
-                case FieldTypes.PrimaryKey:
-                    if (isSelect) getters.push({ key: key as Keyof<I> });
-                    break;
-                default:
-                    break;
+            } else if (Property.is(field) || PrimaryKey.is(field)) {
+                if (isSelect) getters.push({ key: key as Keyof<I> });
             }
         }
 

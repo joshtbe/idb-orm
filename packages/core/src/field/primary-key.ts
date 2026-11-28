@@ -1,5 +1,5 @@
 import { InvalidConfigError } from "../error";
-import { areDatesEqual, getDate, uuid } from "../utils";
+import { areDatesEqual, getDate, isDict, uuid } from "../utils";
 import { GenFunction, ValidKey, ValidKeyType } from "./field-types";
 import { isType, Tag, Type } from "../typing";
 
@@ -87,9 +87,7 @@ export default class PrimaryKey<
     }
 
     static is(value: object): value is PrimaryKey<any, any> {
-        return (
-            typeof value === "object" && (value as any)?.symbol === this.SYMBOL
-        );
+        return isDict(value) && value?.symbol === this.SYMBOL;
     }
 
     static isValidKey(value: unknown): value is ValidKey {

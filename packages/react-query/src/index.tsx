@@ -160,7 +160,7 @@ export function queryClientProviderFactory<
                 );
 
             useEffect(() => {
-                db.createClientAsync(version)
+                db.createClient(version)
                     .then((cli) => {
                         const qClient = new IDBQueryClient(cli, config);
                         function makeModelQueryClient(
@@ -174,7 +174,7 @@ export function queryClientProviderFactory<
                             };
                         }
 
-                        const useInts = qClient.createInterface();
+                        // const useInts = qClient.createInterface();
                         const interfaces = makeModelQueryClient([]) as I;
 
                         for (const name of qClient.db.storeNames()) {
@@ -191,7 +191,7 @@ export function queryClientProviderFactory<
                                     name,
                                     "findFirst",
                                 ]),
-                                ...useInts[name],
+                                // ...useInts[name],
                             } as I[ModelNames];
                         }
 
@@ -253,7 +253,7 @@ export class IDBQueryClient<
                     });
                 },
                 useGet: (options, deps = []) => {
-                    useQuery({
+                    return useQuery({
                         ...options,
                         queryKey: [store, "get", options.key, ...deps],
                         queryFn: () =>

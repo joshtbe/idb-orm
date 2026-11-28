@@ -110,7 +110,7 @@ async function verifyRelation<Names extends string>(
     const ref = extractReference<Names>(refString);
     const refModel = db.getModel(ref.store);
     const keyValue = await deserializeType(
-        refModel.getPrimaryKey().type,
+        refModel.primaryKeyDef.type,
         tryNumberCoerce(ref.key),
     );
 
@@ -133,8 +133,8 @@ async function verifyRelation<Names extends string>(
             `${path}.${fieldKey}: Related document with key '${ref.key}' in store '${ref.store}' does not exist`,
         );
     }
-    const relatedKey = field.relatedKey;
-    const relatedRelation = refModel.getRelation(relatedKey)!;
+    const { key: relatedKey, relation: relatedRelation } =
+        field.getReciprocal();
     const relatedField = getResult[relatedKey] as Arrayable<ValidKey> | null;
 
     if (relatedRelation.isOptional && relatedField == null) {
@@ -186,7 +186,7 @@ export async function pushStoreData<
     primaryKeys: Map<Names, Set<ValidKey>>,
     tx?: Transaction<"readwrite", Names>,
 ) {
-    tx = Transaction.create(db.IDB, [store], "readwrite", tx);
+    tx ??= db.createTransaction("readwrite", store);
     const model = db.getModel(store);
 
     // Type checks
@@ -211,7 +211,7 @@ export async function pushStoreData<
 
         // Deserialize the primary key first (for use determining relations)
         const primaryKey = (resultDoc[model.primaryKey] = await deserializeType(
-            model.getPrimaryKey().type,
+            model.primaryKeyDef.type,
             document[model.primaryKey],
         ));
 

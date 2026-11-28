@@ -1,5 +1,4 @@
 import {
-    BaseRelation,
     PrimaryKey,
     ValidValue,
     ValidKey,
@@ -9,7 +8,7 @@ import {
     Property,
 } from "../field";
 import { Dict, Keyof } from "../util-types";
-import { InvalidConfigError, UnknownError } from "../error";
+import { InvalidConfigError } from "../error";
 import { FindPrimaryKey } from "./model-types";
 import { BaseModel } from "./base-model";
 
@@ -22,7 +21,9 @@ export class Model<
     private readonly symbol = Model.SYMBOL;
 
     readonly baseSchema: ObjectTag;
-    public readonly primaryKey = "" as Primary;
+    readonly primaryKey: Primary;
+    readonly primaryKeyDef: PrimaryKey<boolean, ValidKey>;
+
     constructor(
         public readonly name: Name,
         private readonly fields: F,
@@ -48,6 +49,7 @@ export class Model<
                     );
                 }
                 this.primaryKey = key as Primary;
+                this.primaryKeyDef = item;
                 foundPrimary = true;
                 if (!item.isGenerated()) {
                     props[key] = item.type;
@@ -57,7 +59,10 @@ export class Model<
             }
         }
 
-        if (!foundPrimary) {
+        this.primaryKey ??= "" as Primary;
+        this.primaryKeyDef ??= undefined as any;
+
+        if (!foundPrimary || !this.primaryKey || !this.primaryKeyDef) {
             throw new InvalidConfigError(
                 `Model ${this.name} has no primary key`,
             );
@@ -65,21 +70,18 @@ export class Model<
         this.baseSchema = Type.object(props);
     }
 
-    build(relationMap: Map<BaseRelation<string, string>, TypeTag>): void {
+    build(): void {
         const props: Dict<TypeTag> = {
-            [this.primaryKey]: this.getPrimaryKey().type,
+            [this.primaryKey]: this.primaryKeyDef.type,
         };
 
-        for (const [key, field] of this.entries()) {
-            if (BaseRelation.is(field)) {
-                const relationType = relationMap.get(field);
-                if (!relationType) {
-                    throw new UnknownError(
-                        `Relation '${field.name}' on model '${this.name}' does not appear in the relationMap.`,
-                    );
-                }
-                props[key] = relationType;
+        for (const [key, relation] of this.relations()) {
+            if (!relation.schema) {
+                throw new InvalidConfigError(
+                    `Schema for relation on key '${key}' not found.`,
+                );
             }
+            props[key] = relation.schema;
         }
 
         this.buildModel(Type.object(props));
@@ -95,12 +97,8 @@ export class Model<
         }
     }
 
-    protected get<K extends Keyof<F>>(key: K): F[K] {
+    get<K extends Keyof<F>>(key: K): F[K] {
         return this.fields[key];
-    }
-
-    getPrimaryKey() {
-        return this.fields[this.primaryKey] as PrimaryKey<boolean, ValidKey>;
     }
 
     instantiateDefaults(payload: Dict): Dict {

@@ -3,15 +3,35 @@ import type {
     ReferenceActions,
     RelationActions,
     RelationOptions,
+    ValidKey,
 } from "./field-types";
 import { InvalidConfigError } from "../error";
+import { Arrayable } from "../util-types";
+import {
+    ArrayTagable,
+    DateTag,
+    NumberTag,
+    OptionalTaggable,
+    StringTag,
+    TagToType,
+    Type,
+    TypeTag,
+} from "../typing";
+import { isDict } from "../utils.js";
 
+type ValidType = Arrayable<ValidKey>;
+type ValidTypeTag =
+    | ArrayTagable<StringTag | DateTag | NumberTag>
+    | OptionalTaggable<StringTag | DateTag | NumberTag>;
 export abstract class BaseRelation<
     To extends string,
     Name extends string = never,
+    _Type extends ValidType = ValidType,
 > {
     private static readonly BASE_SYMBOL = Symbol.for("base_relation");
     protected readonly baseSymbol = BaseRelation.BASE_SYMBOL;
+
+    schema: TypeTag = Type.unknown();
 
     /**
      * Actions to be performed under certain conditions
@@ -19,9 +39,12 @@ export abstract class BaseRelation<
     protected readonly actions: RelationActions;
 
     /**
-     * The corresponding relation key on the model this relation points to
+     * The corresponding relation this relation points to
      */
-    readonly relatedKey: string;
+    protected reciprocal?: {
+        relation: BaseRelation<string, Name>;
+        key: string;
+    };
 
     /**
      * An optional label to give to the relation. This helps distinguish it from others
@@ -52,7 +75,6 @@ export abstract class BaseRelation<
         public readonly to: To,
         protected readonly options: RelationOptions<Name, OptionalActions> = {},
     ) {
-        this.relatedKey = "";
         this.name = options.name ?? ("" as never);
         this.isArray = options.array ?? false;
         this.isOptional = options.optional ?? false;
@@ -60,11 +82,6 @@ export abstract class BaseRelation<
         this.actions = {
             onDelete: options.onDelete ?? "Restrict",
         };
-
-        // We don't need to wait for the relatedKey to be set
-        if (!this.isBidirectional) {
-            this.built = true;
-        }
     }
 
     /**
@@ -73,18 +90,39 @@ export abstract class BaseRelation<
      * This function is called during database build time. Subsequent calls will throw an error.
      * @param relatedKey Key of the corresponding relation on the model designated by `to`.
      */
-    build(relatedKey: string) {
+    build<Tag extends ValidTypeTag, V extends ValidType = TagToType<Tag>>(
+        schema: Tag,
+        reciprocalKey?: string,
+        reciprocal?: BaseRelation<string, Name>,
+    ): BaseRelation<To, Name, V> {
         if (this.built) {
             throw new InvalidConfigError(
                 `Relation '${this.name}' cannot be built twice.`,
             );
         }
-        (this.relatedKey as any) = relatedKey;
+        this.schema = schema;
+        if (reciprocalKey && reciprocal) {
+            this.reciprocal = {
+                key: reciprocalKey,
+                relation: reciprocal,
+            };
+        }
+
         this.built = true;
+        return this as BaseRelation<To, Name, V>;
     }
 
     getActions() {
         return { ...this.actions };
+    }
+
+    getReciprocal() {
+        if (!this.built || !this.reciprocal) {
+            throw new InvalidConfigError(
+                `Reciprocal of relation '${this.name}' on model '${this.to}' not found.`,
+            );
+        }
+        return this.reciprocal;
     }
 
     /**
@@ -108,17 +146,14 @@ export abstract class BaseRelation<
         return `${
             this.isArray ? "Array" : this.isOptional ? "Optional" : "Standard"
         } relation from this model to model '${this.to}' on key '${
-            this.relatedKey
+            this.reciprocal?.key
         }'`;
     }
 
     static is<K extends string = string>(
         value: object,
-    ): value is BaseRelation<K, any> {
-        return (
-            typeof value === "object" &&
-            (value as any)?.baseSymbol === BaseRelation.BASE_SYMBOL
-        );
+    ): value is BaseRelation<K, string> {
+        return isDict(value) && value?.baseSymbol === BaseRelation.BASE_SYMBOL;
     }
 }
 

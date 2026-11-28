@@ -20,6 +20,13 @@ export function getKeys<T extends Dict>(obj: T): Keyof<T>[] {
     return Object.keys(obj) as Keyof<T>[];
 }
 
+export function* keysOf<T extends Dict>(obj: T): Generator<Keyof<T>> {
+    for (const key in obj) {
+        if (!Object.hasOwn(obj, key)) continue;
+        yield key as Keyof<T>;
+    }
+}
+
 export function toArray<T>(value: Arrayable<T>): T[] {
     if (!Array.isArray(value)) value = [value];
     return value;

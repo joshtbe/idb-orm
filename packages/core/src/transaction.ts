@@ -8,12 +8,7 @@ import {
 import { ObjectStore } from "./object-store.js";
 import { Arrayable, Promisable } from "./util-types.js";
 
-export const enum TransactionStatus {
-    Running,
-    Aborted,
-    Complete,
-    Error,
-}
+export type TransactionStatus = "running" | "aborted" | "complete" | "error";
 export type TransactionEventHandler = (
     tx: Transaction<IDBTransactionMode>,
     ev: Event,
@@ -74,7 +69,7 @@ export class Transaction<
                 );
             }
             this.internal = first.transaction(stores, mode);
-            this.status = TransactionStatus.Running;
+            this.status = "running";
             this.storeNames = Array.from(
                 this.internal.objectStoreNames,
             ) as Stores[];
@@ -82,46 +77,26 @@ export class Transaction<
                 this.storeNames.map((s) => [s, this.getObjectstore(s)]),
             );
             this.internal.onabort = this.registerHandler(
-                TransactionStatus.Aborted,
+                "aborted",
                 options.onAbort,
             );
             this.internal.onerror = this.registerHandler(
-                TransactionStatus.Error,
+                "error",
                 options.onError,
             );
             this.internal.oncomplete = this.registerHandler(
-                TransactionStatus.Complete,
+                "complete",
                 options.onComplete,
             );
         }
     }
 
-    /**
-     * Creates a new transaction, or, if an existing one is passed in, just returns the existing one
-     * @param db IndexedDB object
-     * @param stores List of store names
-     * @param mode Transaction mode
-     * @param existingTx Existing transaction
-     */
-    static create<Mode extends IDBTransactionMode, Stores extends string>(
-        db: IDBDatabase,
-        stores: Stores[],
-        mode: Mode,
-        existingTx?: Transaction<Mode, Stores>,
-    ): Transaction<Mode, Stores> {
-        if (existingTx) {
-            return existingTx;
-        } else {
-            return new Transaction(db, stores, mode);
-        }
-    }
-
     abort(error: StoreError) {
         // Multiple aborts do nothing
-        if (this.status !== TransactionStatus.Aborted) {
+        if (this.status !== "aborted") {
             this.internal.abort();
         }
-        this.status = TransactionStatus.Aborted;
+        this.status = "aborted";
         this.error = error;
         return this.error;
     }
@@ -208,22 +183,22 @@ export class Transaction<
 
     async wrap<Output>(fn: (tx: this) => Promisable<Output>): Promise<Output> {
         // Use inWrap to avoid layering many try-catch blocks
-        if (!this.inWrap) {
-            this.inWrap = true;
-            try {
-                const result = await fn(this);
-                this.inWrap = false;
-                return result;
-            } catch (error) {
-                this.inWrap = false;
-                if (error instanceof StoreError) {
-                    throw this.abort(error);
-                } else {
-                    throw this.abort(new UnknownError(JSON.stringify(error)));
-                }
-            }
-        } else {
+        if (this.inWrap) {
             return await fn(this);
+        }
+
+        this.inWrap = true;
+        try {
+            const result = await fn(this);
+            this.inWrap = false;
+            return result;
+        } catch (error) {
+            this.inWrap = false;
+            if (error instanceof StoreError) {
+                throw this.abort(error);
+            } else {
+                throw this.abort(new UnknownError(JSON.stringify(error)));
+            }
         }
     }
 }

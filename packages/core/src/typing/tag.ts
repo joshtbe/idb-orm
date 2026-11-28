@@ -190,6 +190,14 @@ type ObjectTagToType<T extends Dict<TypeTag>, Depth extends number> = {
     [K in keyof T]: TagToType<T[K], Dec[Depth]>;
 };
 
+export type TypeToTag<_T, _A = unknown, _A2 = unknown> = {
+    tag: Tag;
+};
+
+export type ArrayTagable<T extends TypeTag> = T | ArrayTag<T>;
+
+export type OptionalTaggable<T extends TypeTag> = T | OptionalTag<T>;
+
 export type TagToType<
     T extends TypeTag,
     Depth extends number = 10,

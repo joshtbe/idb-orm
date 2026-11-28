@@ -106,7 +106,7 @@ export const createDb = async ({ pkg }: Packages) => {
     });
     type SpellStore = core.ModelType<typeof spellStore, typeof db>;
 
-    const client = await db.createClientAsync();
+    const client = await db.createClient();
 
     // @ts-ignore
     return client;

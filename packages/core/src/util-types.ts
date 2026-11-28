@@ -108,3 +108,7 @@ export interface IDBCursorWithType<T = any> extends IDBCursorWithValue {
 }
 
 export type Primitive = string | number | boolean | bigint | null | undefined;
+
+export type Merge<Destination, Source> = Simplify<{
+	[Key in keyof Destination as Key extends keyof Source ? never : Key]: Destination[Key];
+} & Source>;

@@ -1,7 +1,7 @@
 import type { CompiledDb } from "../builder";
 import type { Arrayable, Dict, PartialRecord } from "../util-types";
 import type { CollectionObject, ExtractFields, PrimaryKeyType } from "../model";
-import { firstKey, getKeys, handleRequest, toArray, unionSets } from "../utils";
+import { firstKey, handleRequest, keysOf, toArray, unionSets } from "../utils";
 import { Transaction, type TransactionOptions } from "../transaction";
 import {
     type InterfaceMap,
@@ -37,9 +37,9 @@ import { MutationAction } from "./types/mutation.js";
 import {
     BaseRelation,
     ValidKey,
-    FieldTypes,
     PrimaryKey,
     stripUnknownProperties,
+    Property,
 } from "../field";
 import { Dump, DumpOptions, getDatabaseData, getStoreData } from "./dump";
 
@@ -78,12 +78,7 @@ export class DbClient<
         type T = typeof item;
         const { relation } = _state;
         const accessed = this.getAccessedStores(name, item, true, _state.tx);
-        const tx = Transaction.create(
-            this.IDB,
-            accessed,
-            "readwrite",
-            _state.tx,
-        );
+        const tx = _state.tx ?? this.createTransaction("readwrite", accessed);
 
         return await tx.wrap(async (tx) => {
             // Quickly create the item just to get the id
@@ -194,7 +189,8 @@ export class DbClient<
                                         relation: relation.isBidirectional
                                             ? {
                                                   id,
-                                                  key: relation.relatedKey,
+                                                  key: relation.getReciprocal()
+                                                      .key,
                                               }
                                             : undefined,
                                     },
@@ -253,10 +249,8 @@ export class DbClient<
                 `Document with Primary Key '${documentId}' could not be found in model '${relation.to}'`,
             );
         }
-        const relatedKey = relation.relatedKey;
-        const otherRelation = this.getModel(relation.to).getRelation(
-            relatedKey,
-        )!;
+        const { key: relatedKey, relation: otherRelation } =
+            relation.getReciprocal();
 
         const value = current[relatedKey] as Arrayable<ValidKey>;
         if (otherRelation.isArray && Array.isArray(value)) {
@@ -408,16 +402,13 @@ export class DbClient<
             );
         }
 
-        const otherRelation = this.getModel(relation.to).getRelation(
-            relation.relatedKey,
-        )!;
+        const { relation: otherRelation, key: relatedKey } =
+            relation.getReciprocal();
 
         if (otherRelation.isArray) {
-            (current[relation.relatedKey] as unknown[]).filter(
-                (u) => u !== thisId,
-            );
+            (current[relatedKey] as unknown[]).filter((u) => u !== thisId);
         } else if (otherRelation.isOptional) {
-            current[relation.relatedKey] = null;
+            current[relatedKey] = null;
         } else {
             throw new OverwriteRelationError();
         }
@@ -481,7 +472,7 @@ export class DbClient<
             false,
             tx,
         );
-        tx = Transaction.create(this.IDB, accessed, "readonly", tx);
+        tx ??= this.createTransaction("readonly", accessed);
         const result: O[] = [];
 
         return await tx.wrap(async (tx) => {
@@ -566,91 +557,78 @@ export class DbClient<
             true,
             _state.tx,
         );
-        const tx = Transaction.create(
-            this.IDB,
-            accessed,
-            "readwrite",
-            _state.tx,
-        );
+        const tx = _state.tx ?? this.createTransaction("readwrite", accessed);
 
         return await tx.wrap(async (tx) => {
             const store = tx.getStore(name);
             const model = this.getModel(name);
 
             const keyObjs: KeyObject<keyof T>[] = [];
-            for (const key of getKeys(updateData)) {
-                switch (model.keyType(key as string)) {
-                    case FieldTypes.Property:
-                        keyObjs.push({
-                            key: key,
-                            isRelation: false,
-                            updateFn: (typeof updateData[key] === "function"
-                                ? updateData[key]
-                                : () => updateData[key]) as <T>() => T,
-                        });
-                        break;
-                    case FieldTypes.Relation: {
-                        const element = toArray(
-                            updateData[key] as Arrayable<
-                                Record<MutationAction, unknown[]>
-                            >,
-                        );
-                        if (!element) continue;
+            for (const key of keysOf(updateData)) {
+                const field = model.get(key as string);
+                if (Property.is(field)) {
+                    keyObjs.push({
+                        key: key,
+                        isRelation: false,
+                        updateFn: (typeof updateData[key] === "function"
+                            ? updateData[key]
+                            : () => updateData[key]) as <T>() => T,
+                    });
+                } else if (BaseRelation.is(field)) {
+                    const element = toArray(
+                        updateData[key] as Arrayable<
+                            Record<MutationAction, unknown[]>
+                        >,
+                    );
+                    if (!element) continue;
 
-                        const actions: ActionItem[] = [];
+                    const actions: ActionItem[] = [];
 
-                        for (const elementItem of element) {
-                            for (const elementKey in elementItem) {
-                                switch (elementKey) {
-                                    case "$createMany":
-                                    case "$connectMany":
-                                    case "$updateMany":
-                                    case "$deleteMany":
-                                    case "$disconnectMany": {
-                                        // Strip the -Many from the name
-                                        const singletonName =
-                                            elementKey.substring(
-                                                0,
-                                                elementKey.length - 4,
-                                            ) as MutationAction;
-                                        for (const item of elementItem[
-                                            elementKey
-                                        ]) {
-                                            actions.push([singletonName, item]);
-                                        }
-                                        break;
+                    for (const elementItem of element) {
+                        for (const elementKey in elementItem) {
+                            switch (elementKey) {
+                                case "$createMany":
+                                case "$connectMany":
+                                case "$updateMany":
+                                case "$deleteMany":
+                                case "$disconnectMany": {
+                                    // Strip the -Many from the name
+                                    const singletonName = elementKey.substring(
+                                        0,
+                                        elementKey.length - 4,
+                                    ) as MutationAction;
+                                    for (const item of elementItem[
+                                        elementKey
+                                    ]) {
+                                        actions.push([singletonName, item]);
                                     }
-                                    default:
-                                        actions.push([
-                                            elementKey as MutationAction,
-                                            elementItem[
-                                                elementKey as MutationAction
-                                            ],
-                                        ]);
-                                        break;
+                                    break;
                                 }
-                                break;
+                                default:
+                                    actions.push([
+                                        elementKey as MutationAction,
+                                        elementItem[
+                                            elementKey as MutationAction
+                                        ],
+                                    ]);
+                                    break;
                             }
+                            break;
                         }
-
-                        keyObjs.push({
-                            actions,
-                            key: key,
-                            isRelation: true,
-                            relation: model.getRelation(key as string)!,
-                        });
-                        break;
                     }
-                    case FieldTypes.PrimaryKey:
-                        throw new UpdateError(
-                            "Primary key field cannot be updated",
-                        );
 
-                    case FieldTypes.Invalid:
-                    default:
-                        throw new UnknownError(
-                            `Unknown key '${key as string}'`,
-                        );
+                    keyObjs.push({
+                        actions,
+                        key: key,
+                        isRelation: true,
+                        relation: model.getRelation(key as string)!,
+                    });
+                } else if (PrimaryKey.is(field)) {
+                    throw new UpdateError(
+                        "Primary key field cannot be updated",
+                    );
+                } else {
+                    throw new UnknownError(`Unknown key '${key as string}'`);
                 }
             }
             const results: GetStructure<N, Models>[] = [];
@@ -705,7 +683,8 @@ export class DbClient<
                                             relation: relation.isBidirectional
                                                 ? {
                                                       id: thisId,
-                                                      key: relation.relatedKey,
+                                                      key: relation.getReciprocal()
+                                                          .key,
                                                   }
                                                 : undefined,
                                         },
@@ -762,9 +741,8 @@ export class DbClient<
                                     }
 
                                     if (relation.isBidirectional) {
-                                        const otherRelation = this.getModel(
-                                            relation.to,
-                                        ).getRelation(relation.relatedKey)!;
+                                        const otherRelation =
+                                            relation.getReciprocal().relation;
 
                                         await this.disconnectDocument(
                                             relation,

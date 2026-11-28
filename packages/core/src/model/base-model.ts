@@ -1,13 +1,11 @@
 import { DbClient } from "../client";
 import {
     BaseRelation,
-    Property,
-    FieldTypes,
     PrimaryKey,
     ValidValue,
     ValidKey,
     isType,
-    TypeTag,
+    Property,
 } from "../field";
 import { Dict, Keyof } from "../util-types";
 import { unionSets } from "../utils";
@@ -29,6 +27,7 @@ export abstract class BaseModel<
     protected readonly baseSymbol = BaseModel.BASE_SYMBOL;
 
     public abstract readonly primaryKey: Primary;
+    public abstract readonly primaryKeyDef: PrimaryKey<boolean, ValidKey>;
     public abstract readonly name: Name;
 
     private built: boolean = false;
@@ -42,14 +41,28 @@ export abstract class BaseModel<
     protected relationSchema?: ValidDocumentTag;
     protected readonly cache: ModelCache = {};
 
-    abstract build(relationMap: Map<BaseRelation<string, any>, TypeTag>): void;
+    abstract build(): void;
     /**
      * Generator for all of the entries present on the model
      */
     abstract entries(): Generator<[key: string, value: ValidValue]>;
-    protected abstract get(key: string): ValidValue;
-    abstract getPrimaryKey(): PrimaryKey<boolean, ValidKey>;
+    abstract get(key: string): ValidValue;
     abstract instantiateDefaults(payload: Dict): Dict;
+
+    /**
+     * Get the value for the next autoIncrement counter
+     *
+     * Calling this is only valid if the primary key of this model has the "autoIncrement" property.
+     * @returns Primary key for the next document
+     */
+    protected autoIncrement() {
+        if (!this.cache.autoIncrement) {
+            throw new AssertionError(
+                "AutoIncrement property not found in the cache.",
+            );
+        }
+        return this.cache.autoIncrement++;
+    }
 
     protected buildModel(relationSchema: ValidDocumentTag) {
         if (this.built) {
@@ -61,17 +74,10 @@ export abstract class BaseModel<
         this.built = true;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    *entriesFor(payload?: unknown) {
-        for (const entry of this.entries()) {
-            yield entry;
-        }
-    }
-
     genPrimaryKey(nonRelationPayload: any): ValidKey {
-        const primaryKey = this.getPrimaryKey();
+        const primaryKey = this.primaryKeyDef;
         if (primaryKey.isAutoIncremented()) {
-            return this.getIncrementCounter();
+            return this.autoIncrement();
         }
         return primaryKey.genKey(nonRelationPayload);
     }
@@ -107,21 +113,6 @@ export abstract class BaseModel<
         return visited as Set<ModelNames>;
     }
 
-    /**
-     * Get the value for the next autoIncrement counter
-     *
-     * Calling this is only valid if the primary key of this model has the "autoIncrement" property.
-     * @returns Primary key for the next document
-     */
-    getIncrementCounter(): number {
-        if (!this.cache.autoIncrement) {
-            throw new AssertionError(
-                "AutoIncrement property not found in the cache.",
-            );
-        }
-        return this.cache.autoIncrement++;
-    }
-    
     getRelation<Models extends string>(
         key: Keyof<Fields>,
     ): BaseRelation<Models, string> | undefined {
@@ -131,24 +122,21 @@ export abstract class BaseModel<
     }
 
     isValid<T = Dict>(test: unknown, includeRelations = false): test is T {
-        if (!this.built) return false;
-        if (includeRelations) {
-            return (
-                !!this.relationSchema &&
-                isType(this.baseSchema, test) &&
-                isType(this.relationSchema, test)
-            );
-        }
-        return isType(this.baseSchema, test);
+        return (
+            this.built &&
+            isType(this.baseSchema, test) &&
+            (!includeRelations ||
+                (!!this.relationSchema && isType(this.relationSchema, test)))
+        );
     }
 
-    keyType(key: Keyof<Fields>): FieldTypes {
+    keyType(key: Keyof<Fields>) {
         const item = this.get(key);
-        if (!item) return FieldTypes.Invalid;
-        else if (Property.is(item)) return FieldTypes.Property;
-        else if (BaseRelation.is(item)) return FieldTypes.Relation;
-        else if (PrimaryKey.is(item)) return FieldTypes.PrimaryKey;
-        else return FieldTypes.Invalid;
+        if (!item) return "invalid";
+        else if (Property.is(item)) return "property";
+        else if (BaseRelation.is(item)) return "relation";
+        else if (PrimaryKey.is(item)) return "primaryKey";
+        else return "invalid";
     }
 
     *keys() {
@@ -171,34 +159,31 @@ export abstract class BaseModel<
         client: DbClient<string, ModelNames, Models>,
         tx?: Transaction<IDBTransactionMode, ModelNames>,
     ): Promise<void> {
-        if (this.cache.autoIncrement) {
+        if (
+            this.cache.autoIncrement ||
+            !this.primaryKeyDef.isAutoIncremented()
+        ) {
             return;
         }
 
-        tx = Transaction.create(
-            client.IDB,
-            [this.name as unknown as ModelNames],
-            "readonly",
-            tx,
-        );
+        const name = this.name as string as ModelNames;
+        tx ??= client.createTransaction("readonly", [name]);
 
         let max = 0;
-        await tx
-            .getStore(this.name as unknown as ModelNames)
-            .openCursor((cursor) => {
-                const id = cursor.key as number;
-                if (typeof id !== "number") {
-                    throw new InvalidItemError(
-                        `Document with primary key ${JSON.stringify(cursor.key)} is invalid, expected a number.`,
-                    );
-                }
-                if (id > max) {
-                    max = id;
-                }
+        await tx.getStore(name).openCursor((cursor) => {
+            const id = cursor.key as number;
+            if (typeof id !== "number") {
+                throw new InvalidItemError(
+                    `Document with primary key ${JSON.stringify(cursor.key)} is invalid, expected a number.`,
+                );
+            }
+            if (id > max) {
+                max = id;
+            }
 
-                cursor.continue();
-                return true;
-            });
+            cursor.continue();
+            return true;
+        });
 
         this.cache.autoIncrement = max + 1;
         return;
@@ -217,8 +202,7 @@ export abstract class BaseModel<
         }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    *relationsFor<K extends string = string>(payload?: unknown) {
+    *relationsFor<K extends string = string>(_payload?: unknown) {
         for (const rel of this.relations<K>()) {
             yield rel;
         }

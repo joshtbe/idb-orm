@@ -382,7 +382,7 @@ export async function deserializeType<T extends TypeTag, R = TagToType<T>>(
                 );
             }
 
-            const byteCharacters = Buffer.from(
+            const byteCharacters = window.Buffer.from(
                 value.data.replace(/^data:.+;base64,/, ""),
                 "base64",
             );

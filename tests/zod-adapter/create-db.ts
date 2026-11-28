@@ -107,6 +107,6 @@ export const createZodDb: any = async ({ pkg, a, z }: SessionArguments) => {
         attack: attackStore,
     });
 
-    const client = await db.createClientAsync();
+    const client = await db.createClient();
     return client;
 };

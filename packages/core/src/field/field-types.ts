@@ -43,12 +43,6 @@ export interface RelationActions {
     onDelete: OptionalActions;
 }
 
-export const enum FieldTypes {
-    Property,
-    Relation,
-    PrimaryKey,
-    Invalid,
-}
 export type GenFunction<T extends ValidKey> = (...args: unknown[]) => T;
 
 export type FunctionMatch<E> = E extends "string"
@@ -85,7 +79,7 @@ export type NonRelationOutput<T> =
 
 export type ValidValue<N extends string = string> =
     | BaseRelation<N, string>
-    | Property<any, any>
+    | Property<any, boolean>
     | PrimaryKey<boolean, ValidKey>;
 
 export type ParseFnWrap<T extends Dict> = {

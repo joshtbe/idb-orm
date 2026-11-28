@@ -5,7 +5,6 @@ import {
     PrimaryKey,
     type ValidValue,
     Property,
-    TypeTag,
     Type,
 } from "./field";
 
@@ -46,14 +45,6 @@ export class Builder<Name extends string, Names extends string> {
         }
     }
 
-    testDefine<
-        N extends Names,
-        T extends Dict<ValidValue<Names>>,
-        M extends BaseModel<N, T, Keyof<T>>,
-    >(model: M) {
-        return model;
-    }
-
     compile<M extends CollectionObject<Names>>(models: M) {
         return new CompiledDb<Name, Names, M>(this.name, models);
     }
@@ -68,24 +59,25 @@ export class CompiledDb<
         public readonly name: Name,
         private readonly collection: C,
     ) {
-        const relationMap = new Map<BaseRelation<string, any>, TypeTag>();
         for (const key in this.collection) {
             if (!Object.hasOwn(this.collection, key)) continue;
 
-            relationMap.clear();
             const model = this.collection[key];
+            const thisKeyType = model.primaryKeyDef.type;
             for (const [fieldKey, field] of model.entries()) {
                 if (BaseRelation.is<Keyof<C>>(field)) {
-                    const { onDelete } = field.getActions();
                     const linked = this.collection[field.to];
-                    const linkedPrimary = linked.getPrimaryKey();
-                    let type: TypeTag = linkedPrimary.type;
-                    if (field.isOptional) {
-                        type = Type.optional(type);
-                    } else if (field.isArray) {
-                        type = Type.array(type);
+                    const linkedType = linked.primaryKeyDef.type;
+                    if (!field.isBidirectional && !field.isBuilt()) {
+                        field.build(
+                            field.isArray
+                                ? Type.array(linkedType)
+                                : field.isOptional
+                                  ? Type.optional(linkedType)
+                                  : linkedType,
+                        );
+                        continue;
                     }
-                    relationMap.set(field, type);
 
                     let hasRelation = !field.isBidirectional || field.isBuilt();
                     // Check to make sure the other relation exists (if bidirectional)
@@ -97,10 +89,27 @@ export class CompiledDb<
                                 element.name === field.name
                             ) {
                                 hasRelation = true;
-                                field.build(otherKey);
-                                element.build(fieldKey);
+                                field.build(
+                                    field.isArray
+                                        ? Type.array(linkedType)
+                                        : field.isOptional
+                                          ? Type.optional(linkedType)
+                                          : linkedType,
+                                    otherKey,
+                                    element,
+                                );
+
+                                element.build(
+                                    element.isArray
+                                        ? Type.array(thisKeyType)
+                                        : element.isOptional
+                                          ? Type.optional(thisKeyType)
+                                          : thisKeyType,
+                                    fieldKey,
+                                    field,
+                                );
                                 if (
-                                    onDelete === "SetNull" &&
+                                    field.getActions().onDelete === "SetNull" &&
                                     !element.isNullable()
                                 ) {
                                     throw new InvalidConfigError(
@@ -124,29 +133,11 @@ export class CompiledDb<
                 }
             }
 
-            model.build(relationMap);
+            model.build();
         }
     }
 
-    createClient(
-        version: number = 1,
-    ):
-        | { loading: true; result?: never }
-        | { loading: false; result: DbClient<Name, Names, C> } {
-        const openRequest = window.indexedDB.open(this.name, version);
-        const obj = { loading: true, result: null as never };
-
-        openRequest.onupgradeneeded = (event) => this.onUpgradeNeeded(event);
-        openRequest.onsuccess = async () => {
-            const cli = new DbClient(openRequest.result, this);
-            await this.loadModels(cli);
-            obj.result = cli as never;
-            obj.loading = false;
-        };
-        return obj;
-    }
-
-    async createClientAsync(version: number = 1) {
+    async createClient(version: number = 1) {
         const openRequest = window.indexedDB.open(this.name, version);
         openRequest.onupgradeneeded = (event) => this.onUpgradeNeeded(event);
         const db = await handleRequest(openRequest);

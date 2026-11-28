@@ -70,7 +70,7 @@ export function clientProviderFactory<
             > | null>(null);
 
             useEffect(() => {
-                db.createClientAsync(version)
+                db.createClient(version)
                     .then((cli) => {
                         setClient(cli);
                     })

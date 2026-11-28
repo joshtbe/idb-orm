@@ -26,6 +26,7 @@ import {
     Type,
     TypeTag,
 } from "../typing";
+import { isDict } from "../utils.js";
 
 export interface PropertyOptions {
     unique: boolean;
@@ -129,7 +130,7 @@ export class Property<Value, _HasDefault extends boolean> {
     }
 
     public static is(value: any): value is Property<any, any> {
-        return typeof value === "object" && value?.symbol === this.SYMBOL;
+        return isDict(value) && value?.symbol === this.SYMBOL;
     }
 
     array(): Property<Value[], false> {
