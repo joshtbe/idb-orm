@@ -1,8 +1,12 @@
+import { IndexedDbStorable } from "../typing";
 import { PrimaryKey, PrimaryKeyFields } from "./primary-key";
 import { Relation } from "./relation";
 import { ScalarField, ScalarFields } from "./scalar";
 
-export type ValidFieldItem = ScalarField | PrimaryKey | (() => Relation<any>);
+export type ValidFieldItem =
+    | ScalarField<IndexedDbStorable>
+    | PrimaryKey
+    | (() => Relation<any>);
 export type ValidField = Record<string, ValidFieldItem>;
 
 export type RelationFields<T> = Exclude<keyof T, ReferencableFields<T>>;

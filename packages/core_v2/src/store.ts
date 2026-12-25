@@ -11,7 +11,7 @@ import {
     generatorMap,
 } from "./field";
 import { getDate, unWrapFunctions } from "./utils";
-import { IndexedDbStorable, StorableKey, Tag, Tagged, Type } from "./typing";
+import { StorableKey, Tag, Type } from "./typing";
 import { ObjectStore } from "./object-store";
 import { LiteralUnion } from "type-fest";
 
@@ -38,15 +38,7 @@ export const p = {
     },
     instanceOf<T extends StorableKey>(key: T) {
         const ctor = globalThis[key] as DateConstructor;
-        return ScalarField.define(
-            Type.instanceOf(ctor) as Tagged<
-                InstanceType<typeof ctor> extends IndexedDbStorable
-                    ? InstanceType<typeof ctor>
-                    : never,
-                Tag.INSTANCEOF,
-                typeof ctor
-            >,
-        );
+        return ScalarField.define(Type.instanceOf(ctor));
     },
     manyToOne<T extends Store, K extends ReferencableFields<T["fields"]>>(
         store: T,

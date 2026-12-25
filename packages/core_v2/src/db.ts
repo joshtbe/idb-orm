@@ -86,7 +86,7 @@ const CommentStore = defineStore({
     fields: {
         id: p.string().primary(),
         name: p.string(),
-        content: p.number().optional(),
+        content: p.number().array().optional(),
         arr: p.bool().unique(),
         files: p.instanceOf("File").array(),
         subComments: () => p.oneToMany(CommentStore, "id"),

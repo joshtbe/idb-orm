@@ -1,20 +1,5 @@
-import {
-    Constructor,
-    IsLiteral,
-    IsUnion,
-    UnionToTuple,
-    IsEqual,
-} from "type-fest";
-import {
-    Dict,
-    If,
-    IsNull,
-    IsRecord,
-    IsUndefined,
-    Literable,
-    PartialOnUndefined,
-    Primitive,
-} from "../util-types";
+import { Dict, Literable, Primitive } from "../util-types";
+import { entries } from "../utils";
 import { IndexedDbStorable, ValidConstructors } from "./storeable";
 
 export const enum Tag {
@@ -38,145 +23,197 @@ export const enum Tag {
     REQUIRED,
 }
 
-type PrimtiveToTag<T extends Primitive | Date> = T extends number
-    ? Tag.NUMBER
-    : T extends string
-      ? Tag.STRING
-      : T extends boolean
-        ? Tag.BOOLEAN
-        : T extends bigint
-          ? Tag.BIGINT
-          : T extends Date
-            ? Tag.DATE
-            : If<IsNull<T>, Tag.NULL, If<IsUndefined<T>, Tag.UNDEFINED, never>>;
-
-interface TagDef<T extends IndexedDbStorable, TTag extends Tag> {
+export interface IDBSchemaDef<T extends IndexedDbStorable = IndexedDbStorable> {
     "~type": T;
-    tag: TTag;
+    tag: Tag;
+    data: unknown;
 }
 
-export interface Tagged<
-    T extends IndexedDbStorable,
-    TTag extends Tag,
-    Data extends object = never,
-> extends TagDef<T, TTag> {
-    data: Data extends never ? undefined : Data;
+export class IDBSchema<
+    T extends IndexedDbStorable = IndexedDbStorable,
+> implements IDBSchema<T> {
+    /**
+     * THIS IS A TYPE-ONLY FIELD IT DOES NOT EXIST AT RUNTIME
+     */
+    declare readonly "~type": T;
+    constructor(
+        readonly tag: Tag,
+        readonly data: unknown,
+    ) {}
+
+    isPrimitive(): this is IDBSchema<Primitive> {
+        switch (this.tag) {
+            case Tag.BIGINT:
+            case Tag.BOOLEAN:
+            case Tag.DATE:
+            case Tag.NULL:
+            case Tag.NUMBER:
+            case Tag.STRING:
+            case Tag.UNDEFINED:
+            case Tag.LITERAL:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    toString() {
+        switch (this.tag) {
+            case Tag.LITERAL:
+                return String(this.data);
+            case Tag.BIGINT:
+                return "bigint";
+            case Tag.BOOLEAN:
+                return "boolean";
+            case Tag.STRING:
+                return "string";
+            case Tag.NUMBER:
+                return "number";
+            case Tag.NULL:
+                return "null";
+            case Tag.UNDEFINED:
+                return "undefined";
+            case Tag.DATE:
+                return "Date";
+            case Tag.ARRAY:
+                return `Array<${this.data}>`;
+            case Tag.SET:
+                return `Set<${this.data}>`;
+            case Tag.MAP: {
+                const { key, value } = this.data as TagDataMap[typeof this.tag];
+                return `Map<${key}, ${value}>`;
+            }
+            case Tag.RECORD: {
+                const { key, value } = this.data as TagDataMap[typeof this.tag];
+                return `Record<${key}, ${value}>`;
+            }
+            case Tag.INSTANCEOF:
+                return `InstanceOf<${(this.data as TagDataMap[typeof this.tag]).name}>`;
+            case Tag.OBJECT:
+                return `Object<{ ${Object.entries(
+                    this.data as TagDataMap[typeof this.tag],
+                )
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(", ")} }>`;
+            case Tag.UNION:
+                return `Union<${(this.data as TagDataMap[typeof this.tag])
+                    .map((item) => item)
+                    .join(" | ")}>`;
+            default:
+                return `UNKNOWN<${JSON.stringify(this.data)}>`;
+        }
+    }
+
+    validate(value: unknown): value is T {
+        switch (this.tag) {
+            case Tag.LITERAL:
+                return value === this.data;
+            case Tag.BIGINT:
+                return typeof value === "bigint";
+            case Tag.BOOLEAN:
+                return typeof value === "boolean";
+            case Tag.STRING:
+                return typeof value === "string";
+            case Tag.NUMBER:
+                return typeof value === "number";
+            case Tag.NULL:
+                return value === null;
+            case Tag.UNDEFINED:
+                return typeof value === "undefined";
+            case Tag.DATE:
+                return value instanceof Date && !isNaN(value.getTime());
+            case Tag.ARRAY:
+                return (
+                    Array.isArray(value) &&
+                    value.every((item) =>
+                        (this.data as TagDataMap[typeof this.tag]).validate(
+                            item,
+                        ),
+                    )
+                );
+            case Tag.SET: {
+                if (!(value instanceof Set)) return false;
+                for (const item of value) {
+                    if (
+                        !(this.data as TagDataMap[typeof this.tag]).validate(
+                            item,
+                        )
+                    )
+                        return false;
+                }
+                return true;
+            }
+            case Tag.MAP: {
+                if (!(value instanceof Map)) return false;
+                const { key, value: valueSchema } = this
+                    .data as TagDataMap[typeof this.tag];
+                for (const [k, v] of value) {
+                    if (!key.validate(k) || !valueSchema.validate(v)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            case Tag.RECORD: {
+                if (!value || typeof value !== "object") return false;
+                const { key, value: valueSchema } = this
+                    .data as TagDataMap[typeof this.tag];
+                for (const [k, v] of entries(value)) {
+                    if (!key.validate(k) || !valueSchema.validate(v)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            case Tag.INSTANCEOF:
+                return (
+                    value instanceof (this.data as TagDataMap[typeof this.tag])
+                );
+            case Tag.OBJECT: {
+                if (!value || typeof value !== "object") return false;
+                for (const [key, prop] of entries(
+                    this.data as TagDataMap[typeof this.tag],
+                )) {
+                    if (!prop.validate((value as Dict)[key])) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            case Tag.UNION:
+                return (this.data as TagDataMap[typeof this.tag]).some((item) =>
+                    item.validate(value),
+                );
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Compares two Date objects for equality
+     */
+    static compareDate(d1: Date, d2: Date): boolean {
+        return d1.getTime() === d2.getTime();
+    }
 }
 
-type IsBoolean<T> =
-    Extract<T, boolean> extends boolean
-        ? Extract<T, boolean> extends true
-            ? false
-            : Extract<T, boolean> extends false
-              ? false
-              : true
-        : false;
+export interface TagDataMap extends Record<Tag, unknown> {
+    [Tag.NUMBER]: never;
+    [Tag.STRING]: never;
+    [Tag.UNDEFINED]: never;
+    [Tag.BOOLEAN]: never;
+    [Tag.BIGINT]: never;
+    [Tag.LITERAL]: Literable;
+    [Tag.DATE]: never;
+    [Tag.NULL]: never;
 
-type _T2<T> = T extends IndexedDbStorable
-    ? If<
-          IsLiteral<T>,
-          Tagged<T, Tag.LITERAL, { value: T }>,
-          T extends Primitive | Date
-              ? Tagged<T, PrimtiveToTag<T>, never>
-              : T extends Array<infer TEl>
-                ? Tagged<
-                      TEl[] extends IndexedDbStorable ? TEl[] : never,
-                      Tag.ARRAY,
-                      Schema<TEl>
-                  >
-                : T extends Set<infer TEl>
-                  ? Tagged<
-                        Set<TEl extends IndexedDbStorable ? TEl : never>,
-                        Tag.SET,
-                        Schema<TEl>
-                    >
-                  : T extends Map<infer TKey, infer TVal>
-                    ? Tagged<
-                          Map<TKey, TVal> extends IndexedDbStorable
-                              ? Map<TKey, TVal>
-                              : never,
-                          Tag.MAP,
-                          {
-                              key: Schema<TKey>;
-                              value: Schema<TVal>;
-                          }
-                      >
-                    : T extends InstanceType<ValidConstructors>
-                      ? Tagged<T, Tag.INSTANCEOF, Constructor<T>>
-                      : T extends object
-                        ? If<
-                              IsRecord<T>,
-                              T extends Record<infer TKey, infer TVal>
-                                  ? Tagged<
-                                        T,
-                                        Tag.RECORD,
-                                        {
-                                            key: Schema<TKey>;
-                                            value: Schema<TVal>;
-                                        }
-                                    >
-                                  : never,
-                              Tagged<
-                                  PartialOnUndefined<T>,
-                                  Tag.OBJECT,
-                                  {
-                                      [K in keyof T]: Schema<T[K]>;
-                                  }
-                              >
-                          >
-                        : never
-      >
-    : never;
-
-type InterceptBoolean<T> = If<
-    IsBoolean<T>,
-    Tagged<boolean, Tag.BOOLEAN> | _T2<Exclude<T, boolean>>,
-    _T2<T>
->;
-
-export type Schema<T> = If<
-    IsUnion<T>,
-    If<
-        IsEqual<T, boolean>,
-        Tagged<boolean, Tag.BOOLEAN>,
-        Tagged<
-            T extends IndexedDbStorable ? T : never,
-            Tag.UNION,
-            UnionToTuple<InterceptBoolean<T>>
-        >
-    >,
-    _T2<T>
->;
-
-export type AnyTag = Tagged<IndexedDbStorable, any, any>;
-
-export type AllValidTags =
-    | Tagged<IndexedDbStorable[], Tag.ARRAY, AnyTag>
-    | Tagged<Set<IndexedDbStorable>, Tag.SET, AnyTag>
-    | Tagged<
-          Map<IndexedDbStorable, IndexedDbStorable>,
-          Tag.MAP,
-          {
-              key: AnyTag;
-              value: AnyTag;
-          }
-      >
-    | Tagged<
-          Record<string | number, IndexedDbStorable>,
-          Tag.RECORD,
-          {
-              key: AnyTag;
-              value: AnyTag;
-          }
-      >
-    | Tagged<IndexedDbStorable[], Tag.UNION, AnyTag[]>
-    | Tagged<IndexedDbStorable, Tag.INSTANCEOF, ValidConstructors>
-    | Tagged<Dict<IndexedDbStorable>, Tag.OBJECT, Dict<AnyTag>>
-    | Tagged<number, Tag.NUMBER, never>
-    | Tagged<string, Tag.STRING, never>
-    | Tagged<Date, Tag.DATE, never>
-    | Tagged<bigint, Tag.BIGINT, never>
-    | Tagged<null, Tag.NULL, never>
-    | Tagged<undefined, Tag.UNDEFINED, never>
-    | Tagged<Literable, Tag.LITERAL, { value: Literable }>
-    | Tagged<boolean, Tag.BOOLEAN, never>;
+    [Tag.INSTANCEOF]: ValidConstructors;
+    [Tag.OBJECT]: Record<string, IDBSchema>;
+    [Tag.OPTIONAL]: IDBSchema;
+    [Tag.REQUIRED]: IDBSchema;
+    [Tag.UNION]: IDBSchema[];
+    [Tag.ARRAY]: IDBSchema;
+    [Tag.SET]: IDBSchema;
+    [Tag.RECORD]: { key: IDBSchema<string | number>; value: IDBSchema };
+    [Tag.MAP]: { key: IDBSchema; value: IDBSchema };
+}

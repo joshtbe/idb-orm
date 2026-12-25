@@ -1,13 +1,10 @@
 import { HasDefault } from "../defaulted";
 import {
+    IDBSchema,
     IndexedDbStorable,
-    isPrimitive,
     Tag,
-    Tagged,
-    Type,
-    typeToString,
-    validateType,
     ValidPrimaryKey,
+    Type,
 } from "../typing";
 import {
     DefinedGenerator,
@@ -58,16 +55,16 @@ export class ScalarField<
     readonly isUnique: TDef["unique"];
     protected readonly defaultGen?: DefinedGenerator<T>;
     protected readonly computeDef?: ComputeDefinition<T>;
-    protected readonly tag: Tagged<T, any, any>;
+    protected readonly schema: IDBSchema<T>;
 
-    constructor(type: Tagged<T, any, any>, def: TDef) {
+    constructor(type: IDBSchema<T>, def: TDef) {
         this.isReadonly = def.readonly;
         this.isUnique = def.unique;
-        this.tag = type;
+        this.schema = type;
     }
 
     isValid(value: unknown): value is T {
-        return validateType(this.tag, value);
+        return this.schema.validate(value);
     }
 
     // =======================
@@ -75,7 +72,7 @@ export class ScalarField<
     // =======================
 
     default<D extends NonNullable<typeof this.defaultGen>>(gen: D) {
-        return new ScalarField(this.tag, {
+        return new ScalarField(this.schema, {
             readonly: this.isReadonly,
             defaultValue: gen as unknown as typeof gen extends () => any
                 ? () => Exclude<T, undefined>
@@ -84,10 +81,10 @@ export class ScalarField<
         });
     }
 
-    array<TStore extends T>(
+    array<TStore extends IndexedDbStorable>(
         this: ScalarField<TStore, ScalarDefinition & { unique: false }>,
     ) {
-        return new ScalarField(Type.array(this.tag), {
+        return new ScalarField(Type.array(this.schema), {
             readonly: this.isReadonly,
             unique: this.isUnique,
         });
@@ -96,35 +93,35 @@ export class ScalarField<
     set<TStore extends IndexedDbStorable>(
         this: ScalarField<TStore, ScalarDefinition & { unique: false }>,
     ) {
-        return ScalarField.define(Type.set(this.tag), {
+        return ScalarField.define(Type.set(this.schema), {
             readonly: this.isReadonly,
             unique: this.isUnique,
         });
     }
 
     optional() {
-        return new ScalarField(
-            Type.union([this.tag, Type.undefined()]) as Tagged<
-                T | undefined,
-                any,
-                any
-            >,
-            {
-                readonly: this.isReadonly,
-                unique: this.isUnique,
-            },
-        );
+        return new ScalarField(Type.optional(this.schema), {
+            readonly: this.isReadonly,
+            unique: this.isUnique,
+        });
+    }
+
+    required() {
+        return new ScalarField(Type.required(this.schema), {
+            readonly: this.isReadonly,
+            unique: this.isUnique,
+        });
     }
 
     readonly() {
-        return new ScalarField(this.tag, {
+        return new ScalarField(this.schema, {
             readonly: true,
             unique: this.isUnique,
         });
     }
 
     writable() {
-        return new ScalarField(this.tag, {
+        return new ScalarField(this.schema, {
             readonly: false,
             unique: this.isUnique,
         });
@@ -133,12 +130,12 @@ export class ScalarField<
     unique<TPrim extends Primitive>(
         this: ScalarField<TPrim, ScalarDefinition>,
     ) {
-        if (!isPrimitive(this.tag)) {
+        if (!this.schema.isPrimitive()) {
             throw new Error(
-                `Unique fields must be primitive, scalar field of type ${typeToString(this.tag)} is not primitive.`,
+                `Unique fields must be primitive, scalar field of type ${this.schema} is not primitive.`,
             );
         }
-        return new ScalarField(this.tag, {
+        return new ScalarField(this.schema, {
             readonly: this.isReadonly,
             unique: true,
             // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
@@ -149,12 +146,12 @@ export class ScalarField<
     primary<
         P extends Omit<PrimaryKeyInput<Extract<T, ValidPrimaryKey>>, "tag">,
     >(this: ScalarField<ValidPrimaryKey, ScalarDefinition>, input?: P) {
-        switch (this.tag.tag) {
+        switch (this.schema.tag) {
             case Tag.NUMBER:
             case Tag.STRING:
             case Tag.DATE:
                 return PrimaryKey.create(
-                    this.tag,
+                    this.schema,
                     input ?? {},
                 ) as T extends ValidPrimaryKey
                     ? PrimaryKey<{
@@ -163,14 +160,12 @@ export class ScalarField<
                       }>
                     : never;
             default:
-                throw new Error(
-                    `Type ${typeToString(this.tag)} cannot be a primary key`,
-                );
+                throw new Error(`Type ${this.schema} cannot be a primary key`);
         }
     }
 
     static define<T extends IndexedDbStorable, O extends ScalarInput = {}>(
-        tag: Tagged<T, any, any>,
+        tag: IDBSchema<T>,
         opts?: O,
     ) {
         return new ScalarField(tag, {

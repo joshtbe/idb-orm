@@ -1,6 +1,6 @@
 import { Defaulted, DefaultInput, HasDefault } from "../defaulted";
 import { StoreError } from "../error";
-import { Tag, Tagged, ValidPrimaryKey } from "../typing";
+import { IDBSchema, Tag, ValidPrimaryKey } from "../typing";
 import { getDate, uuid } from "../utils";
 
 export const generatorMap = {
@@ -27,16 +27,16 @@ export interface PrimaryKeyDefinition extends Defaulted {
 
 type PrimaryKeyDefault<T extends ValidPrimaryKey> =
     | (() => T)
-    | GeneratorKeys<Tagged<T, any, any>["tag"]>;
+    | GeneratorKeys<IDBSchema<T>["tag"]>;
 
 export interface PrimaryKeyInput<
     I extends ValidPrimaryKey,
 > extends DefaultInput<PrimaryKeyDefault<I>> {
-    tag: Tagged<I, any, any>;
+    tag: IDBSchema<I>;
 }
 
 export class PrimaryKey<T extends PrimaryKeyDefinition = PrimaryKeyDefinition> {
-    readonly tag: Tagged<T["type"], any, any>;
+    readonly tag: IDBSchema<T["type"]>;
     readonly generator?: PrimaryKeyDefault<T["type"]>;
     readonly hasDefault: T["hasDefault"];
 
@@ -81,7 +81,7 @@ export class PrimaryKey<T extends PrimaryKeyDefinition = PrimaryKeyDefinition> {
     static create<
         I extends ValidPrimaryKey,
         T extends Omit<PrimaryKeyInput<I>, "tag">,
-    >(tag: Tagged<I, any, any>, input: T) {
+    >(tag: IDBSchema<I>, input: T) {
         return new PrimaryKey<{
             type: I;
             hasDefault: HasDefault<T>;

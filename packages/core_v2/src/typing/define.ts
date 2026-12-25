@@ -1,102 +1,84 @@
-import { Tag, Schema, Tagged } from "./types";
-import { Dict, Literable, RemoveNeverValues } from "../util-types";
-import { IndexedDbStorable } from "./storeable";
-import { Constructor } from "type-fest";
+import { Tag, IDBSchema, TagDataMap } from "./types";
+import { Dict, If, IsNever, Literable } from "../util-types";
+import { IndexedDbStorable, ValidConstructors } from "./storeable";
 
-function helper<T extends IndexedDbStorable>(
-    obj: RemoveNeverValues<Omit<Schema<T>, "~type">>,
-): Schema<T> {
-    return obj as Schema<T>;
+function helper<TTag extends Tag, TType extends IndexedDbStorable>(
+    tag: TTag,
+    ...args: If<IsNever<TagDataMap[TTag]>, [], [TagDataMap[TTag]]>
+) {
+    return new IDBSchema<TType>(tag, args[0]!);
 }
 
 export default {
     // "Primitive" types
     number() {
-        return helper<number>({ tag: Tag.NUMBER });
+        return helper<Tag.NUMBER, number>(Tag.NUMBER);
     },
     string() {
-        return helper<string>({ tag: Tag.STRING });
+        return helper<Tag.STRING, string>(Tag.STRING);
     },
     boolean() {
-        return helper<boolean>({ tag: Tag.BOOLEAN });
+        return helper<Tag.BOOLEAN, boolean>(Tag.BOOLEAN);
     },
     null() {
-        return helper<null>({ tag: Tag.NULL });
+        return helper<Tag.NULL, null>(Tag.NULL);
     },
     undefined() {
-        return helper<undefined>({ tag: Tag.UNDEFINED });
+        return helper<Tag.UNDEFINED, undefined>(Tag.UNDEFINED);
     },
     bigint() {
-        return helper<bigint>({ tag: Tag.BIGINT });
+        return helper<Tag.BIGINT, bigint>(Tag.BIGINT);
     },
     date() {
-        return helper<Date>({ tag: Tag.DATE });
+        return helper<Tag.DATE, Date>(Tag.DATE);
     },
     literal<const T extends Literable>(value: T) {
-        return {
-            tag: Tag.LITERAL,
-            data: { value },
-        } as Tagged<T, Tag.LITERAL, { value: T }>;
+        return helper<Tag.LITERAL, T>(Tag.LITERAL, value);
     },
 
     // Complex types
-    array<T extends IndexedDbStorable>(of: Tagged<T, any, any>) {
-        return {
-            tag: Tag.ARRAY,
-            data: of,
-        } as Schema<T[]>;
+    array<T extends IndexedDbStorable>(of: IDBSchema<T>) {
+        return helper<Tag.ARRAY, T[]>(Tag.ARRAY, of);
     },
-    set<T extends IndexedDbStorable>(of: Tagged<T, any, any>) {
-        return {
-            tag: Tag.SET,
-            data: of,
-        } as Schema<Set<T>>;
+    set<T extends IndexedDbStorable>(of: IDBSchema<T>) {
+        return helper<Tag.SET, T[]>(Tag.SET, of);
     },
     map<K extends IndexedDbStorable, V extends IndexedDbStorable>(
-        key: Tagged<K, any, any>,
-        value: Tagged<V, any, any>,
+        key: IDBSchema<K>,
+        value: IDBSchema<V>,
     ) {
-        return {
-            tag: Tag.MAP,
-            data: {
-                key,
-                value,
-            },
-        } as Schema<Map<K, V>>;
+        return helper<Tag.MAP, Map<K, V>>(Tag.MAP, {
+            key,
+            value,
+        });
     },
     record<K extends string | number, V extends IndexedDbStorable>(
-        key: Tagged<K, any, any>,
-        value: Tagged<V, any, any>,
+        key: IDBSchema<K>,
+        value: IDBSchema<V>,
     ) {
-        return {
-            tag: Tag.RECORD,
-            data: {
-                key,
-                value,
-            },
-        } as Schema<Record<K, V>>;
+        return helper<Tag.RECORD, Record<K, V>>(Tag.RECORD, {
+            key,
+            value,
+        });
     },
     object<T extends Dict<IndexedDbStorable>>(props: {
-        [K in keyof T]: Tagged<T[K], any, any>;
+        [K in keyof T]: IDBSchema<T[K]>;
     }) {
-        return {
-            tag: Tag.OBJECT,
-            data: props,
-        } as Schema<T>;
+        return helper<Tag.OBJECT, T>(Tag.OBJECT, props);
     },
-    union<const T extends Tagged<any, any, any>[]>(options: T) {
-        return {
-            tag: Tag.UNION,
-            data: options,
-        } as unknown as Schema<T[number]["~type"]>;
+    union<const T extends IDBSchema[]>(options: T) {
+        return helper<Tag.UNION, T[number]["~type"]>(Tag.UNION, options);
     },
-    instanceOf<T extends IndexedDbStorable>(ctor: Constructor<T>) {
-        return {
-            tag: Tag.INSTANCEOF,
-            data: ctor,
-        } as Tagged<T, Tag.INSTANCEOF, typeof ctor>;
+    instanceOf<T extends ValidConstructors>(ctor: T) {
+        return helper<
+            Tag.INSTANCEOF,
+            Extract<InstanceType<T>, IndexedDbStorable>
+        >(Tag.INSTANCEOF, ctor);
     },
-    optional<T extends IndexedDbStorable>(of: Tagged<T, any, any>) {
+    optional<T extends IndexedDbStorable>(of: IDBSchema<T>) {
         return this.union([this.undefined(), of]);
+    },
+    required<T extends IndexedDbStorable>(of: IDBSchema<T>) {
+        return helper<Tag.REQUIRED, NonNullable<T>>(Tag.REQUIRED, of);
     },
 };
