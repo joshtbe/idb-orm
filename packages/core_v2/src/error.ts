@@ -26,104 +26,83 @@ export type ErrorType =
     | "TYPE_ERROR"
     | "UNKNOWN";
 
-export class StoreError extends Error {
-    public readonly code: ErrorType;
-    constructor(code: ErrorType, message: string) {
+export class StoreError<T extends ErrorType> extends Error {
+    public readonly code: T;
+    constructor(code: T, message: string) {
         super(`(${code}) ${message}`);
         this.code = code;
     }
 }
 
-function storeErrorFactory<T extends ErrorType>(
-    code: T,
-    defaultMessage: string,
-) {
-    return class extends StoreError {
-        public static readonly code: T;
-        constructor(message: string = defaultMessage) {
-            super(code, message);
-        }
+// export const InvalidTransactionError = storeErrorFactory(
+//     "INVALID_TX",
+//     "Transaction is invalid",
+// );
 
-        static of(message: string) {
-            new this(message);
-        }
-    };
-}
+// export const InvalidItemError = storeErrorFactory(
+//     "INVALID_ITEM",
+//     "Item is invalid",
+// );
 
-export const InvalidConfigError = storeErrorFactory(
-    "INVALID_CONFIG",
-    "Configuration is invalid",
-);
+// export const AssertionError = storeErrorFactory(
+//     "ASSERTION_FAILED",
+//     "Assertion failed",
+// );
 
-export const InvalidTransactionError = storeErrorFactory(
-    "INVALID_TX",
-    "Transaction is invalid",
-);
+// export const UnknownError = storeErrorFactory(
+//     "UNKNOWN",
+//     "An unknown error occurred",
+// );
 
-export const InvalidItemError = storeErrorFactory(
-    "INVALID_ITEM",
-    "Item is invalid",
-);
+// export const DeleteError = storeErrorFactory(
+//     "DELETE_FAILED",
+//     "Item could not be deleted",
+// );
 
-export const AssertionError = storeErrorFactory(
-    "ASSERTION_FAILED",
-    "Assertion failed",
-);
+// export const ObjectStoreNotFoundError = storeErrorFactory(
+//     "NOT_FOUND",
+//     "Object Store Not Found",
+// );
 
-export const UnknownError = storeErrorFactory(
-    "UNKNOWN",
-    "An unknown error occurred",
-);
+// export const DocumentNotFoundError = storeErrorFactory(
+//     "NOT_FOUND",
+//     "Document Not Found",
+// );
 
-export const DeleteError = storeErrorFactory(
-    "DELETE_FAILED",
-    "Item could not be deleted",
-);
+// export const UpdateError = storeErrorFactory(
+//     "UPDATE_FAILED",
+//     "Item could not be updated",
+// );
 
-export const ObjectStoreNotFoundError = storeErrorFactory(
-    "NOT_FOUND",
-    "Object Store Not Found",
-);
+// export const AddError = storeErrorFactory(
+//     "ADD_FAILED",
+//     "Item could not be added",
+// );
 
-export const DocumentNotFoundError = storeErrorFactory(
-    "NOT_FOUND",
-    "Document Not Found",
-);
+// export const OpenCursorError = storeErrorFactory(
+//     "OPEN_CURSOR",
+//     "Cursor could not be opened",
+// );
 
-export const UpdateError = storeErrorFactory(
-    "UPDATE_FAILED",
-    "Item could not be updated",
-);
+// export const RetrievalError = storeErrorFactory(
+//     "GET_FAILED",
+//     "Item could not be retrieved",
+// );
 
-export const AddError = storeErrorFactory(
-    "ADD_FAILED",
-    "Item could not be added",
-);
+// export const OverwriteRelationError = storeErrorFactory(
+//     "OVERWRITE_RELATION",
+//     "Relation cannot be overwritten",
+// );
 
-export const OpenCursorError = storeErrorFactory(
-    "OPEN_CURSOR",
-    "Cursor could not be opened",
-);
+// export const ExportError = storeErrorFactory("EXPORT", "Export failed");
 
-export const RetrievalError = storeErrorFactory(
-    "GET_FAILED",
-    "Item could not be retrieved",
-);
+// export const ImportError = storeErrorFactory("IMPORT_FAILED", "Import failed");
 
-export const OverwriteRelationError = storeErrorFactory(
-    "OVERWRITE_RELATION",
-    "Relation cannot be overwritten",
-);
-
-export const ExportError = storeErrorFactory("EXPORT", "Export failed");
-
-export const ImportError = storeErrorFactory("IMPORT_FAILED", "Import failed");
-
-export const SerializationError = storeErrorFactory(
-    "SERIALIZATION_FAILED",
-    "Seralization failed",
-);
-export const DeserializationError = storeErrorFactory(
-    "DESERIALIZATION_FAILED",
-    "De-seralization failed",
-);
+// export const SerializationError = storeErrorFactory(
+//     "SERIALIZATION_FAILED",
+//     "Seralization failed",
+// );
+// export const DeserializationError = storeErrorFactory(
+//     "DESERIALIZATION_FAILED",
+//     "De-seralization failed",
+// );

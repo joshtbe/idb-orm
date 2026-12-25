@@ -1,4 +1,4 @@
-import { UnknownError } from "./error";
+import { ErrorType, StoreError } from "./error";
 import { Dict, UnWrapFunctions } from "./util-types";
 
 export type ReadonlyDeepObject<O extends object> = {
@@ -33,16 +33,22 @@ export function getDate() {
     return new Date();
 }
 
-export function handleRequest<T>(req: IDBRequest<T>) {
+export function handleRequest<T>(
+    req: IDBRequest<T>,
+    onError?: () => StoreError<ErrorType>,
+) {
     return new Promise<T>((res, rej) => {
         req.onsuccess = () => {
             res(req.result);
         };
         req.onerror = (event) => {
             rej(
-                new UnknownError(
-                    (event.target as IDBOpenDBRequest).error?.message,
-                ),
+                onError?.() ??
+                    new StoreError(
+                        "UNKNOWN",
+                        (event.target as IDBOpenDBRequest).error?.message ??
+                            "An unknown error occurred",
+                    ),
             );
         };
     });

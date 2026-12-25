@@ -1,15 +1,7 @@
-import {
-    AddError,
-    DeleteError,
-    DocumentNotFoundError,
-    OpenCursorError,
-    RetrievalError,
-    StoreError,
-    UnknownError,
-    UpdateError,
-} from "./error";
+import { ErrorType, StoreError } from "./error";
 import { Transaction } from "./transaction";
 import { Dict, IDBCursorWithType, Promisable } from "./util-types";
+import { handleRequest } from "./utils";
 
 type ValidKey = IDBValidKey;
 
@@ -23,9 +15,10 @@ export class ObjectStore<T = Dict> {
     ) {}
 
     add(item: T) {
-        return this.handleRequest(
-            this.internal.add(item),
-            () => new AddError(),
+        return handleRequest(this.internal.add(item), () =>
+            this.tx.abort(
+                new StoreError("ADD_FAILED", "Item could not be added"),
+            ),
         );
     }
 
@@ -35,9 +28,10 @@ export class ObjectStore<T = Dict> {
      * Returns `undefined` if no value was found
      */
     get(key: ValidKey): Promise<T | undefined> {
-        return this.handleRequest(
-            this.internal.get(key),
-            () => new RetrievalError(),
+        return handleRequest(this.internal.get(key), () =>
+            this.tx.abort(
+                new StoreError("GET_FAILED", "Item could not be retrieved"),
+            ),
         );
     }
 
@@ -45,34 +39,40 @@ export class ObjectStore<T = Dict> {
      * Like .get(), but throws an error if the item could not be found
      */
     async assertGet(key: ValidKey): Promise<T> {
-        const item = (await this.handleRequest(
-            this.internal.get(key),
-            () => new RetrievalError(),
+        const item = (await handleRequest(this.internal.get(key), () =>
+            this.tx.abort(
+                new StoreError("GET_FAILED", "Item could not be retrieved"),
+            ),
         )) as T | undefined;
-        if (!item) throw this.tx.abort(new DocumentNotFoundError());
+        if (!item)
+            throw this.tx.abort(
+                new StoreError("NOT_FOUND", "Document Not Found"),
+            );
         return item;
     }
 
     put(item: T) {
-        return this.handleRequest(
-            this.internal.put(item),
-            () => new UpdateError(),
+        return handleRequest(this.internal.put(item), () =>
+            this.tx.abort(
+                new StoreError("UPDATE_FAILED", "Item could not be updated"),
+            ),
         );
     }
 
     delete(key: ValidKey): Promise<undefined> {
-        return this.handleRequest(
-            this.internal.delete(key),
-            () => new DeleteError(),
+        return handleRequest(this.internal.delete(key), () =>
+            this.tx.abort(
+                new StoreError("DELETE_FAILED", "Item could not be deleted"),
+            ),
         );
     }
 
     /**
      * Wrapper for the IDB Cursor functionality
-     * 
-     * Return `true` from the function to contnue iteratering    
-     * Return `false` from the function to stop iteration early    
-     * 
+     *
+     * Return `true` from the function to contnue iteratering
+     * Return `false` from the function to stop iteration early
+     *
      * `cursor.continue()` must also be called to properly iterate
      */
     async openCursor(
@@ -83,10 +83,12 @@ export class ObjectStore<T = Dict> {
         options: {
             query?: IDBValidKey | IDBKeyRange;
             direction?: IDBCursorDirection;
-            onError?: () => StoreError;
+            onError?: () => StoreError<ErrorType>;
         } = {},
     ) {
-        const onError = options.onError || (() => new OpenCursorError());
+        const onError =
+            options.onError ??
+            (() => new StoreError("OPEN_CURSOR", "Cursor could not be opened"));
         const request = this.internal.openCursor(
             options.query,
             options.direction,
@@ -108,24 +110,16 @@ export class ObjectStore<T = Dict> {
                         this.tx.abort(
                             error instanceof StoreError
                                 ? error
-                                : new UnknownError(JSON.stringify(error)),
+                                : new StoreError(
+                                      "UNKNOWN",
+                                      JSON.stringify(error),
+                                  ),
                         ),
                     );
                 }
             };
             request.onerror = () => {
                 reject(this.tx.abort(onError()));
-            };
-        });
-    }
-
-    private handleRequest<T>(req: IDBRequest<T>, onError: () => StoreError) {
-        return new Promise<T>((res) => {
-            req.onsuccess = () => {
-                res(req.result);
-            };
-            req.onerror = () => {
-                throw this.tx.abort(onError());
             };
         });
     }

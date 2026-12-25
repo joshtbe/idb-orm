@@ -1,9 +1,4 @@
-import {
-    InvalidTransactionError,
-    ObjectStoreNotFoundError,
-    StoreError,
-    UnknownError,
-} from "./error";
+import { ErrorType, StoreError } from "./error";
 import { ObjectStore } from "./object-store";
 import { Arrayable, Dict, Promisable } from "./util-types";
 
@@ -24,7 +19,7 @@ export class Transaction<
 > {
     private internal: IDBTransaction;
     public status: TransactionStatus;
-    public error: StoreError | null = null;
+    public error: StoreError<ErrorType> | null = null;
     private inWrap = false;
 
     /**
@@ -55,7 +50,8 @@ export class Transaction<
             this.inWrap = first.inWrap;
         } else {
             if (!stores || (Array.isArray(stores) && stores.length === 0)) {
-                throw new InvalidTransactionError(
+                throw new StoreError(
+                    "INVALID_TX",
                     `Transaction must be bound to at least 1 store.`,
                 );
             }
@@ -80,7 +76,7 @@ export class Transaction<
         }
     }
 
-    abort(error: StoreError) {
+    abort<T extends ErrorType>(error: StoreError<T>) {
         // Multiple aborts do nothing
         if (this.status !== "aborted") {
             this.internal.abort();
@@ -108,7 +104,8 @@ export class Transaction<
         const s = this.objectStores.get(store);
         if (!s)
             throw this.abort(
-                new InvalidTransactionError(
+                new StoreError(
+                    "INVALID_TX",
                     `Store '${store}' is not a part of this transaction`,
                 ),
             );
@@ -140,7 +137,8 @@ export class Transaction<
             return new ObjectStore(this, this.internal.objectStore(store));
         } catch {
             throw this.abort(
-                new ObjectStoreNotFoundError(
+                new StoreError(
+                    "NOT_FOUND",
                     `No ObjectStore with the name '${store}' found`,
                 ),
             );
@@ -175,7 +173,9 @@ export class Transaction<
             if (error instanceof StoreError) {
                 throw this.abort(error);
             } else {
-                throw this.abort(new UnknownError(JSON.stringify(error)));
+                throw this.abort(
+                    new StoreError("UNKNOWN", JSON.stringify(error)),
+                );
             }
         }
     }

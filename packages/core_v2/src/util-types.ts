@@ -1,9 +1,20 @@
+import { TypedArray } from "./typing";
+
 /**
  * Extracts the string keys of an object
  */
 export type Keyof<T extends Record<any, any>> = Extract<keyof T, string>;
 
 export type Arrayable<T> = T | T[];
+export type IsRecord<T> = T extends TypedArray
+    ? false
+    : string extends keyof T
+      ? true
+      : number extends keyof T
+        ? true
+        : symbol extends keyof T
+          ? true
+          : false;
 export type IsNever<T> = [T] extends [never] ? true : false;
 export type Promisable<T> = T | Promise<T>;
 export type NoUndefined<T> = Exclude<T, undefined>;
@@ -61,7 +72,9 @@ type UndefinedKeys<T extends Dict> = {
 type Optional<T extends Dict> = Partial<Pick<T, UndefinedKeys<T>>>;
 type Required<T extends Dict> = Omit<T, UndefinedKeys<T>>;
 
-export type PartialOnUndefined<T extends Dict> = Required<T> & Optional<T>;
+export type PartialOnUndefined<T> = T extends Dict
+    ? Required<T> & Optional<T>
+    : never;
 
 export type SetKeysPartial<T extends object, P extends keyof T> = Simplify<
     Omit<T, P> & Partial<Pick<T, P>>
@@ -130,20 +143,6 @@ export type IsUnknown<T> = unknown extends T // `T` can be `unknown` or `any`
 export type RequireNone<KeysType extends PropertyKey> = Partial<
     Record<KeysType, never>
 >;
-
-export type IfNotAnyOrNever<
-    T,
-    Cases extends { ifNot: unknown; ifAny?: unknown; ifNever?: unknown },
-> =
-    IsAny<T> extends true
-        ? "ifAny" extends keyof Cases
-            ? Cases["ifAny"]
-            : any
-        : IsNever<T> extends true
-          ? "ifNever" extends keyof Cases
-              ? Cases["ifNever"]
-              : never
-          : Cases["ifNot"];
 
 export type Not<T extends boolean> = If<T, false, true>;
 
