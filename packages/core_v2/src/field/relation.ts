@@ -1,58 +1,120 @@
-import { Store } from "../store";
+import { FieldType, OnlyValidPrimaryKeys } from ".";
+import { Store, StoreDefinition } from "../store";
+import { ValidPrimaryKey } from "../validator";
+import { StringKeys } from "../util-types";
 
+/**
+ * A union of the different relation types
+ */
 export type RelationMode =
-  | "manyToMany"
-  | "manyToOne"
-  | "oneToMany"
-  | "oneToOne"
-  | "oneToMaybe"
-  | "maybeToOne";
+    | "manyToMany"
+    | "manyToOne"
+    | "oneToMany"
+    | "oneToOne"
+    | "oneToMaybe"
+    | "maybeToOne";
 
+/**
+ * A mapping of relation types to its inverse
+ */
 export interface InvertRelationMap extends Record<RelationMode, RelationMode> {
-  manyToMany: "manyToMany";
-  oneToOne: "oneToOne";
-  manyToOne: "oneToMany";
-  oneToMany: "manyToOne";
-  oneToMaybe: "maybeToOne";
+    manyToMany: "manyToMany";
+    oneToOne: "oneToOne";
+    manyToOne: "oneToMany";
+    oneToMany: "manyToOne";
+    oneToMaybe: "maybeToOne";
 }
 export function invertRelationMode<T extends RelationMode>(
-  mode: T,
+    mode: T,
 ): InvertRelationMap[T] {
-  let result: string = mode;
-  switch (mode) {
-    case "oneToMany":
-      result = "manyToOne";
-      break;
-    case "manyToOne":
-      result = "oneToMany";
-      break;
-    case "oneToMaybe":
-      result = "maybeToOne";
-      break;
-    case "maybeToOne":
-      result = "oneToMaybe";
-      break;
-    default:
-      break;
-  }
-  return result as InvertRelationMap[T];
+    let result: string = mode;
+    switch (mode) {
+        case "oneToMany":
+            result = "manyToOne";
+            break;
+        case "manyToOne":
+            result = "oneToMany";
+            break;
+        case "oneToMaybe":
+            result = "maybeToOne";
+            break;
+        case "maybeToOne":
+            result = "oneToMaybe";
+            break;
+        default:
+            break;
+    }
+    return result as InvertRelationMap[T];
 }
-export type InvertRelationMode<T extends RelationMode> = InvertRelationMap[T];
+
+/**
+ * A wrapper type for abstracting relationships between stores
+ */
+export interface StoreRef<
+    T extends string = string,
+    TCol extends string = string,
+    TType extends ValidPrimaryKey = ValidPrimaryKey,
+> {
+    /**
+     * Name of the store
+     */
+    name: T;
+    /**
+     * Column of the other store the relation resides on
+     */
+    on: TCol;
+    /**
+     * The type of the corresponding column
+     */
+    "~type": TType;
+}
 
 export interface RelationDefinition {
-  to: Store;
-  mode: RelationMode;
-  on: string;
+    to: StoreRef;
+    mode: RelationMode;
 }
 
-export class Relation<T extends RelationDefinition = RelationDefinition> {
-  readonly to: T["to"];
-  readonly mode: T["mode"];
-  readonly on: T["on"];
+interface RelationInput<T extends RelationDefinition> {
+    to: Store<StoreDefinition & T["to"]>;
+    mode: T["mode"];
+    on: T["to"]["on"];
+}
 
-  constructor(def: T) {
-    this.to = def.to;
-    this.mode = def.mode;
-    this.on = def.on;
-  }
+/**
+ * Extracts the literal type stored in the column in the database
+ */
+export type RelationColumnType<T extends RelationDefinition> =
+    T["mode"] extends "oneToMany" | "manyToMany"
+        ? T["to"]["~type"][]
+        : T["mode"] extends "manyToOne" | "oneToOne" | "maybeToOne"
+          ? T["to"]["~type"]
+          : T["mode"] extends "oneToMaybe"
+            ? T["to"]["~type"] | null
+            : never;
+
+export class Relation<T extends RelationDefinition = RelationDefinition> {
+    readonly to: Store<StoreDefinition & T["to"]>;
+    readonly mode: T["mode"];
+    readonly on: T["to"]["on"];
+
+    private constructor(def: RelationInput<T>) {
+        this.to = def.to;
+        this.mode = def.mode;
+        this.on = def.on;
+    }
+
+    static define<
+        T extends Store,
+        M extends RelationMode,
+        On extends StringKeys<T["fields"]>,
+    >(input: { to: T; mode: M; on: On }) {
+        return new Relation<{
+            to: StoreRef<
+                T["name"],
+                On,
+                OnlyValidPrimaryKeys<FieldType<T["fields"][On]>>
+            >;
+            mode: M;
+        }>(input);
+    }
 }

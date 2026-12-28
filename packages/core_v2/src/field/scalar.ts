@@ -5,7 +5,7 @@ import {
     Tag,
     ValidPrimaryKey,
     Type,
-} from "../typing";
+} from "../validator";
 import {
     DefinedGenerator,
     FalseDefault,
@@ -47,6 +47,8 @@ interface ScalarInput<T = any> {
     defaultValue?: MaybeGenerator<T>;
 }
 
+// FIXME: Add back in typing for default fields
+
 export class ScalarField<
     T extends IndexedDbStorable = IndexedDbStorable,
     TDef extends ScalarDefinition = ScalarDefinition,
@@ -82,7 +84,7 @@ export class ScalarField<
     }
 
     array<TStore extends IndexedDbStorable>(
-        this: ScalarField<TStore, ScalarDefinition & { unique: false }>,
+        this: ScalarField<TStore, TDef & { unique: false }>,
     ) {
         return new ScalarField(Type.array(this.schema), {
             readonly: this.isReadonly,
@@ -91,7 +93,7 @@ export class ScalarField<
     }
 
     set<TStore extends IndexedDbStorable>(
-        this: ScalarField<TStore, ScalarDefinition & { unique: false }>,
+        this: ScalarField<TStore, TDef & { unique: false }>,
     ) {
         return ScalarField.define(Type.set(this.schema), {
             readonly: this.isReadonly,
@@ -127,9 +129,7 @@ export class ScalarField<
         });
     }
 
-    unique<TPrim extends Primitive>(
-        this: ScalarField<TPrim, ScalarDefinition>,
-    ) {
+    unique<TPrim extends Primitive>(this: ScalarField<TPrim, TDef>) {
         if (!this.schema.isPrimitive()) {
             throw new Error(
                 `Unique fields must be primitive, scalar field of type ${this.schema} is not primitive.`,
@@ -137,9 +137,7 @@ export class ScalarField<
         }
         return new ScalarField(this.schema, {
             readonly: this.isReadonly,
-            unique: true,
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-            defaultValue: this.defaultGen as TDef["defaultValue"],
+            unique: true as const,
         });
     }
 

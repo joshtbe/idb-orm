@@ -2,20 +2,22 @@ import { Transaction } from "./transaction";
 import { UnWrapFunctions } from "./util-types";
 import {
     ReferencableFields,
-    RelationFields,
     ValidField,
     Relation,
     invertRelationMode,
     ScalarField,
     PrimaryKey,
     generatorMap,
+    RelationFields,
 } from "./field";
 import { getDate, unWrapFunctions } from "./utils";
-import { StorableKey, Tag, Type } from "./typing";
+import { StorableKey, Tag, Type } from "./validator";
 import { ObjectStore } from "./object-store";
 import { LiteralUnion } from "type-fest";
+import { StoreError } from "./error";
+import { Database } from "./db";
 
-interface StoreDefinition<
+export interface StoreDefinition<
     N extends string = string,
     F extends ValidField = ValidField,
 > {
@@ -37,39 +39,38 @@ export const p = {
         return ScalarField.define(Type.date()).readonly().default(getDate);
     },
     instanceOf<T extends StorableKey>(key: T) {
-        const ctor = globalThis[key] as DateConstructor;
-        return ScalarField.define(Type.instanceOf(ctor));
+        return ScalarField.define(Type.instanceOf(globalThis[key]));
     },
     manyToOne<T extends Store, K extends ReferencableFields<T["fields"]>>(
         store: T,
         on: K,
     ) {
-        return new Relation({
+        return Relation.define({
             to: store,
             mode: "manyToOne" as const,
-            on: on as Extract<typeof on, string>,
+            on,
         });
     },
     oneToMany<T extends Store, K extends ReferencableFields<T["fields"]>>(
         store: T,
         on: K,
     ) {
-        return new Relation({
+        return Relation.define({
             to: store,
             mode: "oneToMany" as const,
-            on: on as Extract<typeof on, string>,
+            on,
         });
     },
-    inverseOf<
-        T extends Store,
-        K extends RelationFields<T["fields"]> & keyof ValidField,
-    >(store: T, from: K) {
+    inverseOf<T extends Store, K extends RelationFields<T["fields"]>>(
+        store: T,
+        from: K,
+    ) {
         const otherMode = store.fields[from];
         if (typeof otherMode !== "function") {
             throw new Error("Non-relation cannot have an inverse.");
         }
 
-        return new Relation({
+        return Relation.define({
             to: store,
             mode: invertRelationMode(
                 otherMode().mode as T["fields"][K] extends () => Relation<
@@ -83,7 +84,7 @@ export const p = {
     },
 };
 
-export type WithTransaction<
+export type WithTx<
     T extends object,
     M extends IDBTransactionMode = IDBTransactionMode,
 > = {
@@ -102,7 +103,7 @@ export abstract class StoreInstance<
         value: number;
     };
 
-    constructor(protected readonly db: IDBDatabase) {}
+    constructor(protected readonly db: Database<any>) {}
 
     async load(store: ObjectStore) {
         const pk = this.getPrimaryKey();
@@ -179,7 +180,7 @@ type PrimaryKeyType<T extends StoreDefinition> =
         : never;
 
 export interface Store<T extends StoreDefinition = StoreDefinition> {
-    new (db: IDBDatabase): StoreInstance<T>;
+    new (db: Database<any>): StoreInstance<T>;
     readonly name: T["name"];
     readonly fields: T["fields"];
 }
@@ -195,7 +196,15 @@ export function defineStore<N extends string, const F extends object>(def: {
         ? F
         : never;
 
-    const pk = "" as FindPrimaryKey<typeof fieldValues>;
+    const pk: FindPrimaryKey<typeof fieldValues> | undefined = Object.entries(
+        fieldValues,
+    ).find(([_, f]) => f instanceof PrimaryKey)?.[0];
+    if (!pk) {
+        throw new StoreError(
+            "INVALID_CONFIG",
+            `Store '${name}' does not have a Primary Key.`,
+        );
+    }
     return class extends StoreInstance<{
         name: N;
         fields: typeof fieldValues;
@@ -203,10 +212,8 @@ export function defineStore<N extends string, const F extends object>(def: {
         static readonly name: N = def.name;
         static readonly fields = fieldValues;
 
-        readonly primaryKey = pk;
+        readonly primaryKey = pk!;
         readonly name = def.name;
         protected readonly fields = unWrapFunctions(fieldValues);
     };
 }
-
-// TODO: fields that are the source of relations must have the "unique" property

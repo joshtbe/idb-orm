@@ -23,22 +23,14 @@ export const enum Tag {
     REQUIRED,
 }
 
-export interface IDBSchemaDef<T extends IndexedDbStorable = IndexedDbStorable> {
-    "~type": T;
-    tag: Tag;
-    data: unknown;
-}
-
-export class IDBSchema<
-    T extends IndexedDbStorable = IndexedDbStorable,
-> implements IDBSchema<T> {
+export class IDBSchema<T extends IndexedDbStorable = IndexedDbStorable> {
     /**
      * THIS IS A TYPE-ONLY FIELD IT DOES NOT EXIST AT RUNTIME
      */
     declare readonly "~type": T;
     constructor(
         readonly tag: Tag,
-        readonly data: unknown,
+        readonly data: unknown = null,
     ) {}
 
     isPrimitive(): this is IDBSchema<Primitive> {
@@ -100,7 +92,7 @@ export class IDBSchema<
                     .map((item) => item)
                     .join(" | ")}>`;
             default:
-                return `UNKNOWN<${JSON.stringify(this.data)}>`;
+                return `Unknown<${JSON.stringify(this.data)}>`;
         }
     }
 

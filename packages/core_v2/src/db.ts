@@ -1,5 +1,7 @@
-import { defineStore, p, Store, StoreInstance } from "./store";
+import { defineStore, p, Store, StoreDefinition, StoreInstance } from "./store";
 import { Transaction } from "./transaction";
+import { Query } from "./typing/query";
+import { Dict } from "./util-types";
 import { entries, handleRequest } from "./utils";
 
 export interface DatabaseDefinition {
@@ -8,12 +10,14 @@ export interface DatabaseDefinition {
     stores: Store[];
 }
 
-type ToStoreMapHelper<T> = T extends Record<string, Store> ? T : never;
-type ToStoreMap<T extends readonly Store[]> = ToStoreMapHelper<{
-    [K in T[number] as K["name"]]: K;
-}>;
+type ToStoreMap<T extends readonly Store[]> = Extract<
+    {
+        [K in T[number] as K["name"]]: InstanceType<K>;
+    },
+    Dict<StoreInstance<StoreDefinition>>
+>;
 
-export class Database<const T extends DatabaseDefinition> {
+export class Database<const T extends DatabaseDefinition = DatabaseDefinition> {
     readonly name: T["name"];
     readonly version: T["version"];
     readonly stores: ToStoreMap<T["stores"]>;
@@ -23,19 +27,19 @@ export class Database<const T extends DatabaseDefinition> {
         this.name = input.name;
         this.version = input.version;
         this.stores = Object.fromEntries(
-            input.stores.map((s) => [s.name, s]),
+            input.stores.map((Ctor) => [Ctor.name, new Ctor(this)]),
         ) as ToStoreMap<T["stores"]>;
         // TODO: Resolve and validate relations and primary keys
     }
 
     async connect() {
+        if (this.connection) return this.connection;
+
         const openRequest = window.indexedDB.open(this.name, this.version);
-        const instances: Record<string, StoreInstance> = {};
         openRequest.onupgradeneeded = (event: any) => {
             const db: IDBDatabase = event.target.result;
 
-            for (const [key, Store] of entries(this.stores)) {
-                const instance = new Store(db);
+            for (const [key, instance] of entries(this.stores)) {
                 if (!db.objectStoreNames.contains(key)) {
                     db.createObjectStore(key, {
                         // We are using our implementation of autoIncrement instead
@@ -43,24 +47,27 @@ export class Database<const T extends DatabaseDefinition> {
                         keyPath: instance.primaryKey,
                     });
                 }
-                instances[key] = instance;
             }
         };
         const db = await handleRequest(openRequest);
         this.connection = db;
-        await this.loadStores(instances);
+        await this.loadStores();
         return db;
     }
 
-    protected async loadStores(stores: Record<string, StoreInstance>) {
+    protected async loadStores() {
         if (!this.connection) return;
-        const storeNames = Object.keys(stores);
+        const storeNames = Object.keys(this.stores);
         const tx = new Transaction(this.connection, storeNames, "readonly");
         const promises: Promise<void>[] = [];
-        for (const [name, store] of entries(stores)) {
+        for (const [name, store] of entries(this.stores)) {
             promises.push(store.load(tx.getStore(name)));
         }
         await Promise.all(promises);
+    }
+
+    getDb() {
+        return this.connection ?? null;
     }
 }
 
@@ -77,7 +84,8 @@ const PostStore = defineStore({
 const Test = defineStore({
     name: "test",
     fields: {
-        dasdas: p.number().primary(),
+        id: p.number().array().primary(),
+        i: () => p.oneToMany(CommentStore, "id"),
     },
 });
 
@@ -93,11 +101,34 @@ const CommentStore = defineStore({
         parent: () => p.inverseOf(CommentStore, "subComments"),
         post: () => p.inverseOf(PostStore, "comments"),
         test: () => p.oneToMany(PostStore, "id"),
+        help: () => p.manyToOne(Test, "id"),
     },
 });
 
-const d = new Database({
+const _d = new Database({
     name: "char2",
     version: 1,
     stores: [PostStore, CommentStore, Test],
 });
+
+const _w0: Query<typeof _d, typeof CommentStore> = {
+    where: {
+        files: (f) => f.length > 1 && f[0].size > 15000,
+    },
+    select: {
+        files: true,
+    },
+    orderBy: {
+        id: "asc",
+    },
+    include: {
+        post: {
+            where: {
+                id: "hello",
+                name: (n) => n.length > 300,
+                comments: (c) => c[0] === "hi",
+            },
+        },
+    },
+    limit: 500,
+};

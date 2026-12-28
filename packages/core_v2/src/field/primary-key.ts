@@ -1,6 +1,6 @@
 import { Defaulted, DefaultInput, HasDefault } from "../defaulted";
 import { StoreError } from "../error";
-import { IDBSchema, Tag, ValidPrimaryKey } from "../typing";
+import { IDBSchema, Tag, ValidPrimaryKey } from "../validator";
 import { getDate, uuid } from "../utils";
 
 export const generatorMap = {

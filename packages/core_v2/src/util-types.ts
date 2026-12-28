@@ -1,4 +1,4 @@
-import { TypedArray } from "./typing";
+import { TypedArray } from "./validator";
 
 /**
  * Extracts the string keys of an object
@@ -53,6 +53,8 @@ export type If<Type extends boolean, IfBranch, ElseBranch> =
 export type RemoveNeverValues<T extends object> = {
     [K in keyof T as T[K] extends never ? never : K]: T[K];
 };
+
+export type StringKeys<T extends object> = keyof T & string;
 
 /**
  * A type representing a dictionary from string to some type
