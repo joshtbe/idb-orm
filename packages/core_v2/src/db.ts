@@ -1,6 +1,6 @@
 import { defineStore, p, Store, StoreDefinition, StoreInstance } from "./store";
 import { Transaction } from "./transaction";
-import { Query } from "./typing/query";
+import { Query, QueryOutput } from "./typing/query";
 import { Dict } from "./util-types";
 import { entries, handleRequest } from "./utils";
 
@@ -95,12 +95,12 @@ const CommentStore = defineStore({
         id: p.string().primary(),
         name: p.string(),
         content: p.number().array().optional(),
-        arr: p.bool().unique(),
+        arr: p.bool().array(),
         files: p.instanceOf("File").array(),
         subComments: () => p.oneToMany(CommentStore, "id"),
         parent: () => p.inverseOf(CommentStore, "subComments"),
         post: () => p.inverseOf(PostStore, "comments"),
-        test: () => p.oneToMany(PostStore, "id"),
+        test: () => p.oneToMaybe(PostStore, "id"),
         help: () => p.manyToOne(Test, "id"),
     },
 });
@@ -114,6 +114,7 @@ const _d = new Database({
 const _w0: Query<typeof _d, typeof CommentStore> = {
     where: {
         files: (f) => f.length > 1 && f[0].size > 15000,
+        post: (p) => !!p,
     },
     select: {
         files: true,
@@ -124,7 +125,6 @@ const _w0: Query<typeof _d, typeof CommentStore> = {
     include: {
         post: {
             where: {
-                id: "hello",
                 name: (n) => n.length > 300,
                 comments: (c) => c[0] === "hi",
             },
@@ -132,3 +132,33 @@ const _w0: Query<typeof _d, typeof CommentStore> = {
     },
     limit: 500,
 };
+
+function test<T extends Query<typeof _d, typeof CommentStore>>(
+    input?: T,
+): QueryOutput<typeof _d, typeof CommentStore, T> {}
+
+const _w1 = test({
+    where: {
+        id: (s) => s.length > 5,
+    },
+    select: {
+        // id: false,
+        arr: true,
+        name: true,
+    },
+    include: {
+        post: true,
+        subComments: {
+            select: {
+                id: true,
+                name: true,
+            },
+        },
+        test: true,
+        help: {
+            where: {
+                id: [300],
+            },
+        },
+    },
+});

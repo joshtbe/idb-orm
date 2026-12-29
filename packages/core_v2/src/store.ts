@@ -1,5 +1,10 @@
 import { Transaction } from "./transaction";
-import { UnWrapFunctions } from "./util-types";
+import {
+    PartialOnUndefined,
+    RemoveNeverValues,
+    Simplify,
+    UnWrapFunctions,
+} from "./util-types";
 import {
     ReferencableFields,
     ValidField,
@@ -9,6 +14,9 @@ import {
     PrimaryKey,
     generatorMap,
     RelationFields,
+    FieldType,
+    AnyRelation,
+    RelationColumnType,
 } from "./field";
 import { getDate, unWrapFunctions } from "./utils";
 import { StorableKey, Tag, Type } from "./validator";
@@ -47,7 +55,7 @@ export const p = {
     ) {
         return Relation.define({
             to: store,
-            mode: "manyToOne" as const,
+            mode: "manyToOne",
             on,
         });
     },
@@ -57,7 +65,17 @@ export const p = {
     ) {
         return Relation.define({
             to: store,
-            mode: "oneToMany" as const,
+            mode: "oneToMany",
+            on,
+        });
+    },
+    oneToMaybe<T extends Store, K extends ReferencableFields<T["fields"]>>(
+        store: T,
+        on: K,
+    ) {
+        return Relation.define({
+            to: store,
+            mode: "oneToMaybe",
             on,
         });
     },
@@ -184,6 +202,26 @@ export interface Store<T extends StoreDefinition = StoreDefinition> {
     readonly name: T["name"];
     readonly fields: T["fields"];
 }
+
+export type ScalarStoreColumns<T extends Store<any>> = Simplify<
+    RemoveNeverValues<
+        PartialOnUndefined<{
+            -readonly [K in keyof T["fields"]]: T["fields"][K] extends AnyRelation
+                ? never
+                : FieldType<T["fields"][K]>;
+        }>
+    >
+>;
+
+export type StoreColumns<T extends Store<any>> = Simplify<
+    PartialOnUndefined<{
+        -readonly [K in keyof T["fields"]]: T["fields"][K] extends AnyRelation<
+            infer D
+        >
+            ? RelationColumnType<D>
+            : FieldType<T["fields"][K]>;
+    }>
+>;
 
 export function defineStore<N extends string, const F extends object>(def: {
     name: N;

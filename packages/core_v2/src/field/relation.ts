@@ -80,17 +80,24 @@ interface RelationInput<T extends RelationDefinition> {
     on: T["to"]["on"];
 }
 
+export type AnyRelation<T extends RelationDefinition = any> =
+    | Relation<T>
+    | (() => Relation<T>);
+
+export interface RelationColumnTypeMap<T> extends Record<RelationMode, unknown> {
+    oneToMany: T[];
+    manyToMany: T[];
+    manyToOne: T;
+    oneToOne: T;
+    maybeToOne: T;
+    oneToMaybe: T | null;
+}
+
 /**
  * Extracts the literal type stored in the column in the database
  */
 export type RelationColumnType<T extends RelationDefinition> =
-    T["mode"] extends "oneToMany" | "manyToMany"
-        ? T["to"]["~type"][]
-        : T["mode"] extends "manyToOne" | "oneToOne" | "maybeToOne"
-          ? T["to"]["~type"]
-          : T["mode"] extends "oneToMaybe"
-            ? T["to"]["~type"] | null
-            : never;
+    RelationColumnTypeMap<T["to"]["~type"]>[T["mode"]];
 
 export class Relation<T extends RelationDefinition = RelationDefinition> {
     readonly to: Store<StoreDefinition & T["to"]>;
