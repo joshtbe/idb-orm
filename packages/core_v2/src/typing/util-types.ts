@@ -1,4 +1,4 @@
-import { TypedArray } from "./validator";
+import { TypedArray } from "../validator";
 
 /**
  * Extracts the string keys of an object

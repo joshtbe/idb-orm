@@ -11,7 +11,7 @@ import {
     RelationFields,
     ScalarField,
 } from "../field";
-import { If, IsNever, IsUndefined, Simplify } from "../util-types";
+import { If, IsNever, IsUndefined, Simplify } from "./util-types";
 
 export type WhereClauseFilter<T> = T | ((input: T) => boolean);
 

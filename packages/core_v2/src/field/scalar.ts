@@ -1,4 +1,4 @@
-import { HasDefault } from "../defaulted";
+import { HasDefault } from "../typing/defaulted";
 import {
     IDBSchema,
     IndexedDbStorable,
@@ -11,7 +11,7 @@ import {
     FalseDefault,
     MaybeGenerator,
     Primitive,
-} from "../util-types";
+} from "../typing/util-types";
 import { PrimaryKey, PrimaryKeyInput } from "./primary-key";
 
 export type ComputeCondition = "create" | "update";

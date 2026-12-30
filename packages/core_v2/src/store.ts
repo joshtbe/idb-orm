@@ -1,10 +1,10 @@
-import { Transaction } from "./transaction";
+import { Transaction } from "./utils/transaction";
 import {
     PartialOnUndefined,
     RemoveNeverValues,
     Simplify,
     UnWrapFunctions,
-} from "./util-types";
+} from "./typing/util-types";
 import {
     ReferencableFields,
     ValidField,
@@ -20,9 +20,9 @@ import {
 } from "./field";
 import { getDate, unWrapFunctions } from "./utils";
 import { StorableKey, Tag, Type } from "./validator";
-import { ObjectStore } from "./object-store";
+import { ObjectStore } from "./utils/object-store";
 import { LiteralUnion } from "type-fest";
-import { StoreError } from "./error";
+import { StoreError } from "./utils/error";
 import { Database } from "./db";
 
 export interface StoreDefinition<

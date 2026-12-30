@@ -1,4 +1,4 @@
-import { Dict, Literable, Primitive } from "../util-types";
+import { Dict, Literable, Primitive } from "../typing/util-types";
 import { entries } from "../utils";
 import { IndexedDbStorable, ValidConstructors } from "./storeable";
 

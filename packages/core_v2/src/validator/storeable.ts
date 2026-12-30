@@ -1,4 +1,4 @@
-import { GlobalThis, Primitive } from "../util-types";
+import { GlobalThis, Primitive } from "../typing/util-types";
 
 /* eslint-disable @typescript-eslint/no-wrapper-object-types */
 export type JavaScriptPrimitive =

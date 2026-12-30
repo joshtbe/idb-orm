@@ -1,5 +1,5 @@
-import { Defaulted, DefaultInput, HasDefault } from "../defaulted";
-import { StoreError } from "../error";
+import { Defaulted, DefaultInput, HasDefault } from "../typing/defaulted";
+import { StoreError } from "../utils/error";
 import { IDBSchema, Tag, ValidPrimaryKey } from "../validator";
 import { getDate, uuid } from "../utils";
 

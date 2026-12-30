@@ -1,5 +1,5 @@
-import { Tag, IDBSchema, TagDataMap } from "./types";
-import { Dict, If, IsNever, Literable } from "../util-types";
+import { Tag, IDBSchema, TagDataMap } from "./schema";
+import { Dict, If, IsNever, Literable } from "../typing/util-types";
 import { IndexedDbStorable, ValidConstructors } from "./storeable";
 
 function helper<TTag extends Tag, TType extends IndexedDbStorable>(

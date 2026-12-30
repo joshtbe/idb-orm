@@ -1,7 +1,7 @@
 import { defineStore, p, Store, StoreDefinition, StoreInstance } from "./store";
-import { Transaction } from "./transaction";
+import { Transaction } from "./utils/transaction";
 import { Query, QueryOutput } from "./typing/query";
-import { Dict } from "./util-types";
+import { Dict } from "./typing/util-types";
 import { entries, handleRequest } from "./utils";
 
 export interface DatabaseDefinition {
@@ -110,28 +110,6 @@ const _d = new Database({
     version: 1,
     stores: [PostStore, CommentStore, Test],
 });
-
-const _w0: Query<typeof _d, typeof CommentStore> = {
-    where: {
-        files: (f) => f.length > 1 && f[0].size > 15000,
-        post: (p) => !!p,
-    },
-    select: {
-        files: true,
-    },
-    orderBy: {
-        id: "asc",
-    },
-    include: {
-        post: {
-            where: {
-                name: (n) => n.length > 300,
-                comments: (c) => c[0] === "hi",
-            },
-        },
-    },
-    limit: 500,
-};
 
 function test<T extends Query<typeof _d, typeof CommentStore>>(
     input?: T,

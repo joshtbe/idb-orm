@@ -1,7 +1,7 @@
 import { ErrorType, StoreError } from "./error";
 import { Transaction } from "./transaction";
-import { Dict, IDBCursorWithType, Promisable } from "./util-types";
-import { handleRequest } from "./utils";
+import { Dict, IDBCursorWithType, Promisable } from "../typing/util-types";
+import { handleRequest } from ".";
 
 type ValidKey = IDBValidKey;
 

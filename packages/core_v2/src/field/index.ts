@@ -1,4 +1,4 @@
-import { Primitive, RemoveNeverValues } from "../util-types";
+import { Primitive, RemoveNeverValues } from "../typing/util-types";
 import { IndexedDbStorable, ValidPrimaryKey } from "../validator";
 import { PrimaryKey, PrimaryKeyFields } from "./primary-key";
 import { Relation, RelationColumnType } from "./relation";

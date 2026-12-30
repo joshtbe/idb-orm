@@ -1,7 +1,7 @@
 import { FieldType, OnlyValidPrimaryKeys } from ".";
 import { Store, StoreDefinition } from "../store";
 import { ValidPrimaryKey } from "../validator";
-import { StringKeys } from "../util-types";
+import { StringKeys } from "../typing/util-types";
 
 /**
  * A union of the different relation types
@@ -84,7 +84,10 @@ export type AnyRelation<T extends RelationDefinition = any> =
     | Relation<T>
     | (() => Relation<T>);
 
-export interface RelationColumnTypeMap<T> extends Record<RelationMode, unknown> {
+export interface RelationColumnTypeMap<T> extends Record<
+    RelationMode,
+    unknown
+> {
     oneToMany: T[];
     manyToMany: T[];
     manyToOne: T;

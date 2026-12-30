@@ -1,6 +1,6 @@
 import { ErrorType, StoreError } from "./error";
 import { ObjectStore } from "./object-store";
-import { Arrayable, Dict, Promisable } from "./util-types";
+import { Arrayable, Dict, Promisable } from "../typing/util-types";
 
 export type TransactionStatus = "running" | "aborted" | "complete" | "error";
 export type TransactionEventHandler = (
