@@ -7,7 +7,7 @@ function isPlainObject(o: object): o is Dict {
 function objectEqual(v1: object, v2: object): boolean {
     // If the two objects have a different constructor
     if (v1.constructor !== v2.constructor) return false;
-    
+
     if (isPlainObject(v1)) {
         // It's a plain object
         const v1Keys = Object.keys(v1);
@@ -44,12 +44,28 @@ function objectEqual(v1: object, v2: object): boolean {
         );
     }
     // TODO: Custom equal on a per-object class basis
-    return false;
+    const v1Keys = Object.keys(v1);
+    const v2Keys = Object.keys(v2);
+    if (v1Keys.length !== v2Keys.length) return false;
+    for (const key of v1Keys) {
+        if (!deepEqual((v1 as Dict)[key], (v2 as Dict)[key])) {
+            return false;
+        }
+    }
+    return true;
 }
 
+/**
+ * Function to check for equality between two values.
+ *
+ * This will check for deep equality on objects with nested fields.
+ * @param v1 First value
+ * @param v2 Second value
+ * @returns Boolean indicating if the two values are equal or not.
+ */
 export function deepEqual(v1: unknown, v2: unknown): boolean {
     // Checks for all primitive values
-    if (v1 === v2) return true;
+    if (Object.is(v1, v2)) return true;
     if (typeof v1 === "object" && typeof v2 === "object") {
         if (!v1 && !v2) return true;
         else if ((!v1 && v2) || (v1 && !v2)) return false;
@@ -66,4 +82,16 @@ export function deepEqual(v1: unknown, v2: unknown): boolean {
         return objectEqual(v1!, v2!);
     }
     return false;
+}
+
+/**
+ * Function to determine if a given array contains a value.
+ *
+ * Each element of the array is checked with deep equality (not referential).
+ * @param arr Array to search through.
+ * @param item Item to search for.
+ * @returns Boolean indicating if the item (or something structurally identical) is in the array or not.
+ */
+export function contains<T>(arr: T[], item: T): boolean {
+    return arr.some((e) => deepEqual(e, item));
 }

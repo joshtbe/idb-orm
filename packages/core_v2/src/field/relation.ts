@@ -1,7 +1,7 @@
 import { FieldType, OnlyValidPrimaryKeys } from ".";
 import { Store, StoreDefinition } from "../store";
 import { ValidPrimaryKey } from "../validator";
-import { StringKeys } from "../typing/util-types";
+import { If, StringKeys } from "../typing/util-types";
 
 /**
  * A union of the different relation types
@@ -84,23 +84,43 @@ export type AnyRelation<T extends RelationDefinition = any> =
     | Relation<T>
     | (() => Relation<T>);
 
-export interface RelationColumnTypeMap<T> extends Record<
-    RelationMode,
-    unknown
-> {
-    oneToMany: T[];
-    manyToMany: T[];
+/**
+ * Wrapper around the {@link Array} type that only serves to clearly denote an array of reference values.
+ *
+ * Because references can themselves be arrays (and nested at that), this type is
+ * used to denote if a field is an array of references or a reference that is an array.
+ *
+ * Structurally it is no different from `Array<T>`.
+ * 
+ * @example
+ * ReferenceArray<string> // A string array where each element is a reference value.
+ */
+export interface ReferenceArray<T> extends Array<T> {}
+
+type RelationArrayHelper<T, AsRef extends boolean> = If<
+    AsRef,
+    ReferenceArray<T>,
+    T[]
+>;
+
+export interface RelationColumnTypeMap<
+    T,
+    UseRef extends boolean = true,
+> extends Record<RelationMode, unknown> {
+    oneToMany: RelationArrayHelper<T, UseRef>;
+    manyToMany: RelationArrayHelper<T, UseRef>;
     manyToOne: T;
     oneToOne: T;
     maybeToOne: T;
     oneToMaybe: T | null;
 }
-
 /**
  * Extracts the literal type stored in the column in the database
  */
-export type RelationColumnType<T extends RelationDefinition> =
-    RelationColumnTypeMap<T["to"]["~type"]>[T["mode"]];
+export type RelationColumnType<
+    T extends RelationDefinition,
+    UseRef extends boolean = true,
+> = RelationColumnTypeMap<T["to"]["~type"], UseRef>[T["mode"]];
 
 export class Relation<T extends RelationDefinition = RelationDefinition> {
     readonly to: Store<StoreDefinition & T["to"]>;
