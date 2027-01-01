@@ -2,6 +2,7 @@ import { Defaulted, DefaultInput, HasDefault } from "../typing/defaulted";
 import { StoreError } from "../utils/error";
 import { IDBSchema, Tag, ValidPrimaryKey } from "../validator";
 import { getDate, uuid } from "../utils";
+import { Validated } from "./validated";
 
 export const generatorMap = {
     [Tag.NUMBER]: {
@@ -35,8 +36,9 @@ export interface PrimaryKeyInput<
     tag: IDBSchema<I>;
 }
 
-export class PrimaryKey<T extends PrimaryKeyDefinition = PrimaryKeyDefinition> {
-    readonly tag: IDBSchema<T["type"]>;
+export class PrimaryKey<
+    T extends PrimaryKeyDefinition = PrimaryKeyDefinition,
+> extends Validated<T["type"]> {
     readonly generator?: PrimaryKeyDefault<T["type"]>;
     readonly hasDefault: T["hasDefault"];
 
@@ -48,14 +50,15 @@ export class PrimaryKey<T extends PrimaryKeyDefinition = PrimaryKeyDefinition> {
         | { loaded: true; value: number };
 
     constructor(input: PrimaryKeyInput<T["type"]>) {
-        this.tag = input.tag;
+        super(input.tag);
         this.generator = input.defaultValue;
         this.hasDefault = !!input.defaultValue;
         if (this.generator) {
             if (typeof this.generator === "string") {
                 if (
                     !Object.hasOwn(
-                        generatorMap[this.tag.tag as keyof GeneratorMap] ?? {},
+                        generatorMap[this.schema.tag as keyof GeneratorMap] ??
+                            {},
                         this.generator,
                     )
                 ) {
@@ -73,7 +76,7 @@ export class PrimaryKey<T extends PrimaryKeyDefinition = PrimaryKeyDefinition> {
     }
 
     default(gen: PrimaryKeyDefault<T["type"]>) {
-        return PrimaryKey.create(this.tag, {
+        return PrimaryKey.create(this.schema, {
             defaultValue: gen,
         });
     }

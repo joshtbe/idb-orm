@@ -1,4 +1,4 @@
-import { GlobalThis, Primitive } from "../typing/util-types";
+import { Dict, GlobalThis, Primitive } from "../typing/util-types";
 
 /* eslint-disable @typescript-eslint/no-wrapper-object-types */
 export type JavaScriptPrimitive =
@@ -224,3 +224,5 @@ export type ValidPrimaryKey =
     | ArrayBuffer
     | TypedArray
     | ValidPrimaryKey[];
+
+export type IDBDict = Dict<IndexedDbStorable>;

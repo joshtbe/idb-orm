@@ -1,6 +1,6 @@
 import { Tag, IDBSchema, TagDataMap } from "./schema";
-import { Dict, If, IsNever, Literable } from "../typing/util-types";
-import { IndexedDbStorable, ValidConstructors } from "./storeable";
+import { If, IsNever, Literable } from "../typing/util-types";
+import { IDBDict, IndexedDbStorable, ValidConstructors } from "./storeable";
 
 function helper<TTag extends Tag, TType extends IndexedDbStorable>(
     tag: TTag,
@@ -61,7 +61,7 @@ export default {
             value,
         });
     },
-    object<T extends Dict<IndexedDbStorable>>(props: {
+    object<T extends IDBDict>(props: {
         [K in keyof T]: IDBSchema<T[K]>;
     }) {
         return helper<Tag.OBJECT, T>(Tag.OBJECT, props);
@@ -78,7 +78,13 @@ export default {
     optional<T extends IndexedDbStorable>(of: IDBSchema<T>) {
         return this.union([this.undefined(), of]);
     },
+    nullable<T extends IndexedDbStorable>(of: IDBSchema<T>) {
+        return this.union([this.null(), of]);
+    },
     required<T extends IndexedDbStorable>(of: IDBSchema<T>) {
         return helper<Tag.REQUIRED, NonNullable<T>>(Tag.REQUIRED, of);
+    },
+    default<T extends IndexedDbStorable>(of: IDBSchema<T>) {
+        return helper<Tag.DEFAULT, T>(Tag.DEFAULT, of);
     },
 };

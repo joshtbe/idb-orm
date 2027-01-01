@@ -1,14 +1,15 @@
 import { ErrorType, StoreError } from "./error";
 import { Transaction } from "./transaction";
-import { Dict, IDBCursorWithType, Promisable } from "../typing/util-types";
+import { IDBCursorWithType, Promisable } from "../typing/util-types";
 import { handleRequest } from ".";
+import { IDBDict } from "../validator";
 
 type ValidKey = IDBValidKey;
 
 /**
  * A paper thin wrapper around IDBObjectStore
  */
-export class ObjectStore<T = Dict> {
+export class ObjectStore<T = IDBDict> {
     constructor(
         private readonly tx: Transaction<IDBTransactionMode, string>,
         public readonly internal: IDBObjectStore,

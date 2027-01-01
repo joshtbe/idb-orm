@@ -1,13 +1,14 @@
 import { defineStore, p, Store, StoreDefinition, StoreInstance } from "./store";
 import { Transaction } from "./utils/transaction";
 import { Query, QueryOutput } from "./typing/query";
-import { Dict } from "./typing/util-types";
+import { Dict, StringKeys } from "./typing/util-types";
 import { entries, handleRequest } from "./utils";
 
 export interface DatabaseDefinition {
     name: string;
     version: number;
     stores: Store[];
+    config?: DatabaseConfiguration;
 }
 
 type ToStoreMap<T extends readonly Store[]> = Extract<
@@ -17,18 +18,51 @@ type ToStoreMap<T extends readonly Store[]> = Extract<
     Dict<StoreInstance<StoreDefinition>>
 >;
 
+export type DatabaseValidation = "onInsert" | "onRetrieve" | "both" | "never";
+export type TransactionScope = "computed" | "lazy";
+
+export interface DatabaseConfiguration {
+    /**
+     * How should data be validated when interacting with the database.
+     * * `onInsert`: Data is only validated when inserting data.
+     * * `onRetrieve`: Data is only validated when retrieving data.
+     * * `both`: Data is validated on insertion AND retrieval.
+     * * `never`: Data is never validated (type-only).
+     *
+     * @default "onInsert"
+     */
+    validationStrategy?: DatabaseValidation;
+    /**
+     * Specifies how transaction scopes should be created.
+     * * `computed`: The query is analyzed and only touched stores are included in the transaction.
+     * * `lazy`: All stores are included in the transaction.
+     *
+     * @default "computed"
+     */
+    transactionScope?: TransactionScope;
+}
+
 export class Database<const T extends DatabaseDefinition = DatabaseDefinition> {
     readonly name: T["name"];
     readonly version: T["version"];
     readonly stores: ToStoreMap<T["stores"]>;
+    readonly storeNames: StringKeys<T["stores"]>[];
+    readonly config: Required<DatabaseConfiguration>;
     protected connection?: IDBDatabase;
 
     constructor(input: T) {
         this.name = input.name;
         this.version = input.version;
+        this.config = {
+            validationStrategy: input.config?.validationStrategy ?? "onInsert",
+            transactionScope: input.config?.transactionScope ?? "computed",
+        };
         this.stores = Object.fromEntries(
             input.stores.map((Ctor) => [Ctor.name, new Ctor(this)]),
         ) as ToStoreMap<T["stores"]>;
+        this.storeNames = Object.keys(input.stores) as StringKeys<
+            T["stores"]
+        >[];
         // TODO: Resolve and validate relations and primary keys
     }
 
@@ -109,34 +143,7 @@ const _d = new Database({
     name: "char2",
     version: 1,
     stores: [PostStore, CommentStore, Test],
-});
-
-function test<T extends Query<typeof _d, typeof CommentStore>>(
-    input?: T,
-): QueryOutput<typeof _d, typeof CommentStore, T> {}
-
-const _w1 = test({
-    where: {
-        id: (s) => s.length > 5,
-    },
-    select: {
-        // id: false,
-        arr: true,
-        name: true,
-    },
-    include: {
-        post: true,
-        subComments: {
-            select: {
-                id: true,
-                name: true,
-            },
-        },
-        test: true,
-        help: {
-            where: {
-                id: [300],
-            },
-        },
+    config: {
+        validationStrategy: "both",
     },
 });

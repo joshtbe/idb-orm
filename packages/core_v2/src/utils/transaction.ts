@@ -1,6 +1,7 @@
 import { ErrorType, StoreError } from "./error";
 import { ObjectStore } from "./object-store";
-import { Arrayable, Dict, Promisable } from "../typing/util-types";
+import { Arrayable, Promisable } from "../typing/util-types";
+import { IDBDict } from "../validator";
 
 export type TransactionStatus = "running" | "aborted" | "complete" | "error";
 export type TransactionEventHandler = (
@@ -100,7 +101,7 @@ export class Transaction<
         return this.internal;
     }
 
-    getStore<T = Dict>(store: Stores): ObjectStore<T> {
+    getStore<T = IDBDict>(store: Stores): ObjectStore<T> {
         const s = this.objectStores.get(store);
         if (!s)
             throw this.abort(

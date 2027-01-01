@@ -13,6 +13,7 @@ import {
     Primitive,
 } from "../typing/util-types";
 import { PrimaryKey, PrimaryKeyInput } from "./primary-key";
+import { Validated } from "./validated";
 
 export type ComputeCondition = "create" | "update";
 
@@ -52,21 +53,16 @@ interface ScalarInput<T = any> {
 export class ScalarField<
     T extends IndexedDbStorable = IndexedDbStorable,
     TDef extends ScalarDefinition = ScalarDefinition,
-> {
+> extends Validated<T> {
     readonly isReadonly: TDef["readonly"];
     readonly isUnique: TDef["unique"];
     protected readonly defaultGen?: DefinedGenerator<T>;
     protected readonly computeDef?: ComputeDefinition<T>;
-    protected readonly schema: IDBSchema<T>;
 
     constructor(type: IDBSchema<T>, def: TDef) {
+        super(type);
         this.isReadonly = def.readonly;
         this.isUnique = def.unique;
-        this.schema = type;
-    }
-
-    isValid(value: unknown): value is T {
-        return this.schema.validate(value);
     }
 
     // =======================

@@ -20,7 +20,7 @@ export type FieldType<T extends ValidFieldItem> =
           ? D
           : T extends Relation<infer D> | (() => Relation<infer D>)
             ? D["to"]["~type"]
-            : IndexedDbStorable;
+            : never;
 
 export type RelationFields<T> = Exclude<keyof T, ReferencableFields<T>> &
     string;

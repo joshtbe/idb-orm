@@ -1,7 +1,13 @@
-import { FieldType, OnlyValidPrimaryKeys } from ".";
+import { FieldType, OnlyValidPrimaryKeys, PrimaryKey, ScalarField } from ".";
 import { Store, StoreDefinition } from "../store";
-import { ValidPrimaryKey } from "../validator";
+import {
+    IDBSchema,
+    IndexedDbStorable,
+    Type,
+    ValidPrimaryKey,
+} from "../validator";
 import { If, StringKeys } from "../typing/util-types";
+import { Validated } from "./validated";
 
 /**
  * A union of the different relation types
@@ -91,7 +97,7 @@ export type AnyRelation<T extends RelationDefinition = any> =
  * used to denote if a field is an array of references or a reference that is an array.
  *
  * Structurally it is no different from `Array<T>`.
- * 
+ *
  * @example
  * ReferenceArray<string> // A string array where each element is a reference value.
  */
@@ -122,12 +128,26 @@ export type RelationColumnType<
     UseRef extends boolean = true,
 > = RelationColumnTypeMap<T["to"]["~type"], UseRef>[T["mode"]];
 
-export class Relation<T extends RelationDefinition = RelationDefinition> {
+export class Relation<
+    T extends RelationDefinition = RelationDefinition,
+> extends Validated<RelationColumnType<T>> {
     readonly to: Store<StoreDefinition & T["to"]>;
     readonly mode: T["mode"];
     readonly on: T["to"]["on"];
 
     private constructor(def: RelationInput<T>) {
+        const schema = (
+            def.to.fields[def.on] as
+                | ScalarField<IndexedDbStorable, any>
+                | PrimaryKey
+        ).schema;
+        super(
+            (def.mode === "manyToMany" || def.mode === "oneToMany"
+                ? Type.array(schema)
+                : def.mode === "oneToMaybe"
+                  ? Type.nullable(schema)
+                  : schema) as IDBSchema<RelationColumnType<T>>,
+        );
         this.to = def.to;
         this.mode = def.mode;
         this.on = def.on;

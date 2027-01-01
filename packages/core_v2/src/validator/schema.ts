@@ -21,13 +21,18 @@ export const enum Tag {
     UNION,
     OPTIONAL,
     REQUIRED,
+    DEFAULT,
 }
 
-export class IDBSchema<T extends IndexedDbStorable = IndexedDbStorable> {
+export class IDBSchema<
+    T extends IndexedDbStorable = IndexedDbStorable,
+    TOut extends IndexedDbStorable = IndexedDbStorable,
+> {
     /**
      * THIS IS A TYPE-ONLY FIELD IT DOES NOT EXIST AT RUNTIME
      */
     declare readonly "~type": T;
+    declare readonly "~output": TOut;
     constructor(
         readonly tag: Tag,
         readonly data: unknown = null,

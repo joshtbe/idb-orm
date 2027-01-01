@@ -9,7 +9,8 @@
     "devDependencies": {
         "@playwright/test": "^1.56.1",
         "@types/node": "^24.9.2",
-        "serve": "^14.2.5"
+        "serve": "^14.2.5",
+        "typescript": "^6.0.3"
     },
     "workspaces": [
         "packages/*"
@@ -20,13 +21,9 @@
         "build:core": "cd packages/core && npm run build",
         "build:zod": "cd packages/zod-adapter && npm run build",
         "build:query": "cd packages/react-query && npm run build",
-
-
         "test": "npm run build-test && playwright test",
         "build:zod-test": "cd packages/zod-adapter && npm run build-test",
         "build:query-test": "cd packages/react-query && npm run build-test"
-
-
     },
     "keywords": [],
     "author": "jtb",

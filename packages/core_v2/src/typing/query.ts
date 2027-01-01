@@ -15,15 +15,17 @@ import { If, IsNever, IsUndefined, Simplify } from "./util-types";
 
 export type WhereClauseFilter<T> = T | ((input: T) => boolean);
 
-export type WhereClause<TStore extends Store<any>> = {
-    [K in keyof TStore["fields"]]?: TStore["fields"][K] extends
-        | PrimaryKey
-        | ScalarField
-        ? WhereClauseFilter<FieldType<TStore["fields"][K]>>
-        : TStore["fields"][K] extends AnyRelation<infer D>
-          ? WhereClauseFilter<RelationColumnType<D>>
-          : never;
-};
+export type WhereClause<TStore extends Store<any>> =
+    | {
+          [K in keyof TStore["fields"]]?: TStore["fields"][K] extends
+              | PrimaryKey
+              | ScalarField
+              ? WhereClauseFilter<FieldType<TStore["fields"][K]>>
+              : TStore["fields"][K] extends AnyRelation<infer D>
+                ? WhereClauseFilter<RelationColumnType<D>>
+                : never;
+      }
+    | ((document: StoreColumns<TStore>) => boolean);
 
 export type SelectClause<TStore extends Store<any>> = {
     [K in keyof TStore["fields"]]?: boolean;
@@ -91,11 +93,6 @@ export interface Query<T extends Database<any>, TStore extends Store<any>> {
      * @default 0
      */
     skip?: number;
-    /**
-     * Limit the amount of recursive querying
-     * @default 10
-     */
-    recursionLimit?: number;
 }
 
 /**

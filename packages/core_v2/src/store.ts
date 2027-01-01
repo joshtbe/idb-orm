@@ -18,12 +18,27 @@ import {
     AnyRelation,
     RelationColumnType,
 } from "./field";
-import { getDate, unWrapFunctions } from "./utils";
-import { StorableKey, Tag, Type } from "./validator";
+import {
+    constructSelectFilter,
+    constructWhereFilter,
+    entries,
+    getDate,
+    unWrapFunctions,
+} from "./utils";
+import {
+    IDBDict,
+    IDBSchema,
+    IndexedDbStorable,
+    StorableKey,
+    Tag,
+    Type,
+} from "./validator";
 import { ObjectStore } from "./utils/object-store";
 import { LiteralUnion } from "type-fest";
 import { StoreError } from "./utils/error";
 import { Database } from "./db";
+import { AnyQuery, Dict } from "./typing";
+import { Validated } from "./field/validated";
 
 export interface StoreDefinition<
     N extends string = string,
@@ -111,23 +126,114 @@ export type WithTx<
 
 export abstract class StoreInstance<
     T extends StoreDefinition = StoreDefinition,
-> {
+> extends Validated<StoreDefColumns<T>> {
     abstract readonly name: T["name"];
     abstract readonly primaryKey: FindPrimaryKey<T["fields"]>;
     protected abstract readonly fields: UnWrapFunctions<T["fields"]>;
+    
 
     protected readonly autoIncrementData?: {
         loaded: boolean;
         value: number;
     };
 
-    constructor(protected readonly db: Database<any>) {}
+    constructor(protected readonly db: Database<any>) {
+        const obj = {};
+        super(Type.object(obj) as unknown as IDBSchema<StoreDefColumns<T>>);
+        this.populateSchema(obj);
+    }
+
+    private populateSchema(obj: Dict<IDBSchema>) {
+        for (const [key, item] of this.fieldItems()) {
+            obj[key] = item.schema;
+        }
+    }
+
+    async findFirst(
+        query: Omit<AnyQuery, "limit">,
+    ): Promise<IDBDict | undefined> {
+        return (await this.query({ ...query, limit: 1 }))[0];
+    }
+
+    findMany(query: AnyQuery): Promise<IDBDict[]> {
+        return this.query(query);
+    }
+
+    protected async query({
+        tx,
+        where,
+        select,
+        include,
+        limit = Number.POSITIVE_INFINITY,
+        skip = 0,
+    }: WithTx<AnyQuery>): Promise<IDBDict[]> {
+        const db = await this.db.connect();
+        tx ??= new Transaction(db, this.getTouchedStores(include), "readonly");
+        const store = tx.getStore(this.name);
+        const whereFilter = constructWhereFilter(where);
+        const selectFilter = constructSelectFilter(select);
+        let index = 0;
+        const items: IDBDict[] = [];
+        await store.openCursor((cur) => {
+            if (whereFilter(cur.value)) {
+                index++;
+                if (index > skip) {
+                    const selected = selectFilter(cur.value);
+                    items.push(selected);
+                    if (items.length >= limit) return false;
+                }
+            }
+            cur.continue();
+            return true;
+        });
+        return items;
+    }
+
+    /**
+     * Gets an array of all the stores touched by a query.
+     * @param include Include clause to parse.
+     * @returns List of strings corresponding to touched store names.
+     */
+    protected getTouchedStores(include?: AnyQuery["include"]): string[] {
+        if (this.db.config.transactionScope === "lazy")
+            return this.db.storeNames;
+
+        const touched: string[] = [this.name];
+        if (!include) return touched;
+        for (const [key, value] of entries(include)) {
+            if (value) {
+                const other = this.fields[key];
+                if (!other || !(other instanceof Relation)) {
+                    continue;
+                }
+                if (typeof value === "object") {
+                    touched.push(
+                        ...(
+                            this.db.stores[other.to.name] as StoreInstance<any>
+                        ).getTouchedStores(value["include"]),
+                    );
+                } else {
+                    touched.push(other.to.name as string);
+                }
+            }
+        }
+        return touched;
+    }
+
+    *fieldItems() {
+        for (const [key, value] of entries(this.fields)) {
+            yield [
+                key,
+                value as PrimaryKey | ScalarField<IndexedDbStorable> | Relation,
+            ] as const;
+        }
+    }
 
     async load(store: ObjectStore) {
         const pk = this.getPrimaryKey();
         if (
             !pk.hasDefault ||
-            pk.tag.tag !== Tag.NUMBER ||
+            pk.schema.tag !== Tag.NUMBER ||
             !this.autoIncrementData?.loaded
         ) {
             return;
@@ -170,7 +276,7 @@ export abstract class StoreInstance<
                 }
                 return ++this.autoIncrementData.value as Out;
             } else {
-                return generatorMap[pk.tag.tag as Tag.NUMBER][
+                return generatorMap[pk.schema.tag as Tag.NUMBER][
                     pk.generator as "now"
                 ]() as Out;
             }
@@ -204,8 +310,8 @@ export interface Store<T extends StoreDefinition = StoreDefinition> {
 }
 
 export type ScalarStoreColumns<T extends Store<any>> = Simplify<
-    RemoveNeverValues<
-        PartialOnUndefined<{
+    PartialOnUndefined<
+        RemoveNeverValues<{
             -readonly [K in keyof T["fields"]]: T["fields"][K] extends AnyRelation
                 ? never
                 : FieldType<T["fields"][K]>;
@@ -213,14 +319,30 @@ export type ScalarStoreColumns<T extends Store<any>> = Simplify<
     >
 >;
 
-export type StoreColumns<T extends Store<any>> = Simplify<
-    PartialOnUndefined<{
-        -readonly [K in keyof T["fields"]]: T["fields"][K] extends AnyRelation<
-            infer D
-        >
-            ? RelationColumnType<D>
-            : FieldType<T["fields"][K]>;
-    }>
+export type StoreColumns<T extends StoreDefinition> = Simplify<
+    PartialOnUndefined<
+        RemoveNeverValues<{
+            -readonly [K in keyof T["fields"]]: T["fields"][K] extends AnyRelation<
+                infer D
+            >
+                ? RelationColumnType<D>
+                : T["fields"][K] extends Validated<infer E>
+                  ? E
+                  : never;
+        }>
+    >
+>;
+
+export type StoreDefColumns<T extends StoreDefinition> = Simplify<
+    PartialOnUndefined<
+        RemoveNeverValues<{
+            -readonly [K in keyof T["fields"]]: T["fields"][K] extends Validated<
+                infer E
+            >
+                ? E
+                : never;
+        }>
+    >
 >;
 
 export function defineStore<N extends string, const F extends object>(def: {
@@ -240,7 +362,7 @@ export function defineStore<N extends string, const F extends object>(def: {
     if (!pk) {
         throw new StoreError(
             "INVALID_CONFIG",
-            `Store '${name}' does not have a Primary Key.`,
+            `Store '${def.name}' does not have a Primary Key.`,
         );
     }
     return class extends StoreInstance<{
