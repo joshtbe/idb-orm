@@ -9,6 +9,7 @@
         "build": "vite build",
         "watch": "vite build --watch",
         "check": "eslint . && tsc -b --noEmit",
+        "compile": "tsc -b --noEmit",
         "b": "vite build"
     },
     "keywords": [

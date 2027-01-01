@@ -1,8 +1,8 @@
-import { defineStore, p, Store, StoreDefinition, StoreInstance } from "./store";
+import { defineStore, Store, StoreDefinition, StoreInstance } from "./store";
 import { Transaction } from "./utils/transaction";
-import { Query, QueryOutput } from "./typing/query";
 import { Dict, StringKeys } from "./typing/util-types";
 import { entries, handleRequest } from "./utils";
+import { p } from "./helper";
 
 export interface DatabaseDefinition {
     name: string;

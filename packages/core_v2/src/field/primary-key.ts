@@ -1,8 +1,14 @@
 import { Defaulted, DefaultInput, HasDefault } from "../typing/defaulted";
 import { StoreError } from "../utils/error";
-import { IDBSchema, Tag, ValidPrimaryKey } from "../validator";
+import {
+    IDBSchema,
+    IDBSchemaInput,
+    Tag,
+    Type,
+    ValidPrimaryKey,
+} from "../validator";
 import { getDate, uuid } from "../utils";
-import { Validated } from "./validated";
+import { If } from "../typing";
 
 export const generatorMap = {
     [Tag.NUMBER]: {
@@ -32,13 +38,17 @@ type PrimaryKeyDefault<T extends ValidPrimaryKey> =
 
 export interface PrimaryKeyInput<
     I extends ValidPrimaryKey,
+    O extends ValidPrimaryKey = I,
 > extends DefaultInput<PrimaryKeyDefault<I>> {
-    tag: IDBSchema<I>;
+    tag: IDBSchemaInput<I, O>;
 }
 
 export class PrimaryKey<
     T extends PrimaryKeyDefinition = PrimaryKeyDefinition,
-> extends Validated<T["type"]> {
+> extends IDBSchema<
+    If<T["hasDefault"], T["type"] | undefined, T["type"]>,
+    T["type"]
+> {
     readonly generator?: PrimaryKeyDefault<T["type"]>;
     readonly hasDefault: T["hasDefault"];
 
@@ -50,15 +60,18 @@ export class PrimaryKey<
         | { loaded: true; value: number };
 
     constructor(input: PrimaryKeyInput<T["type"]>) {
-        super(input.tag);
+        super(
+            input.defaultValue
+                ? Type.default(new IDBSchema(input.tag))
+                : input.tag,
+        );
         this.generator = input.defaultValue;
         this.hasDefault = !!input.defaultValue;
         if (this.generator) {
             if (typeof this.generator === "string") {
                 if (
                     !Object.hasOwn(
-                        generatorMap[this.schema.tag as keyof GeneratorMap] ??
-                            {},
+                        generatorMap[this.tag as keyof GeneratorMap] ?? {},
                         this.generator,
                     )
                 ) {
@@ -76,15 +89,18 @@ export class PrimaryKey<
     }
 
     default(gen: PrimaryKeyDefault<T["type"]>) {
-        return PrimaryKey.create(this.schema, {
-            defaultValue: gen,
-        });
+        const obj = { defaultValue: gen };
+        return PrimaryKey.create<T["type"], T["type"], typeof obj>(
+            Type.default(this),
+            obj,
+        );
     }
 
     static create<
         I extends ValidPrimaryKey,
+        O extends ValidPrimaryKey,
         T extends Omit<PrimaryKeyInput<I>, "tag">,
-    >(tag: IDBSchema<I>, input: T) {
+    >(tag: IDBSchemaInput<I, O>, input: T) {
         return new PrimaryKey<{
             type: I;
             hasDefault: HasDefault<T>;

@@ -1,12 +1,16 @@
-import { Tag, IDBSchema, TagDataMap } from "./schema";
+import { Tag, IDBSchema, TagDataMap, IDBSchemaInput } from "./schema";
 import { If, IsNever, Literable } from "../typing/util-types";
 import { IDBDict, IndexedDbStorable, ValidConstructors } from "./storeable";
 
-function helper<TTag extends Tag, TType extends IndexedDbStorable>(
+function helper<
+    TTag extends Tag,
+    TIn extends IndexedDbStorable,
+    TOut extends IndexedDbStorable = TIn,
+>(
     tag: TTag,
     ...args: If<IsNever<TagDataMap[TTag]>, [], [TagDataMap[TTag]]>
-) {
-    return new IDBSchema<TType>(tag, args[0]!);
+): IDBSchemaInput<TIn, TOut> {
+    return { tag, data: args[0] };
 }
 
 export default {
@@ -41,7 +45,7 @@ export default {
         return helper<Tag.ARRAY, T[]>(Tag.ARRAY, of);
     },
     set<T extends IndexedDbStorable>(of: IDBSchema<T>) {
-        return helper<Tag.SET, T[]>(Tag.SET, of);
+        return helper<Tag.SET, Set<T>>(Tag.SET, of);
     },
     map<K extends IndexedDbStorable, V extends IndexedDbStorable>(
         key: IDBSchema<K>,
@@ -76,15 +80,15 @@ export default {
         >(Tag.INSTANCEOF, ctor);
     },
     optional<T extends IndexedDbStorable>(of: IDBSchema<T>) {
-        return this.union([this.undefined(), of]);
+        return this.union([new IDBSchema(this.undefined()), of]);
     },
     nullable<T extends IndexedDbStorable>(of: IDBSchema<T>) {
-        return this.union([this.null(), of]);
+        return this.union([new IDBSchema(this.null()), of]);
     },
     required<T extends IndexedDbStorable>(of: IDBSchema<T>) {
         return helper<Tag.REQUIRED, NonNullable<T>>(Tag.REQUIRED, of);
     },
     default<T extends IndexedDbStorable>(of: IDBSchema<T>) {
-        return helper<Tag.DEFAULT, T>(Tag.DEFAULT, of);
+        return helper<Tag.DEFAULT, T | undefined, T>(Tag.DEFAULT, of);
     },
 };

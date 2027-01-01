@@ -6,14 +6,11 @@ import {
     UnWrapFunctions,
 } from "./typing/util-types";
 import {
-    ReferencableFields,
     ValidField,
     Relation,
-    invertRelationMode,
     ScalarField,
     PrimaryKey,
     generatorMap,
-    RelationFields,
     FieldType,
     AnyRelation,
     RelationColumnType,
@@ -22,23 +19,14 @@ import {
     constructSelectFilter,
     constructWhereFilter,
     entries,
-    getDate,
     unWrapFunctions,
 } from "./utils";
-import {
-    IDBDict,
-    IDBSchema,
-    IndexedDbStorable,
-    StorableKey,
-    Tag,
-    Type,
-} from "./validator";
+import { IDBDict, IDBSchema, IndexedDbStorable, Tag } from "./validator";
 import { ObjectStore } from "./utils/object-store";
 import { LiteralUnion } from "type-fest";
 import { StoreError } from "./utils/error";
 import { Database } from "./db";
-import { AnyQuery, Dict } from "./typing";
-import { Validated } from "./field/validated";
+import { AnyQuery } from "./typing";
 
 export interface StoreDefinition<
     N extends string = string,
@@ -47,75 +35,6 @@ export interface StoreDefinition<
     name: N;
     fields: F;
 }
-
-export const p = {
-    string() {
-        return ScalarField.define(Type.string());
-    },
-    bool() {
-        return ScalarField.define(Type.boolean());
-    },
-    number() {
-        return ScalarField.define(Type.number());
-    },
-    createdAt() {
-        return ScalarField.define(Type.date()).readonly().default(getDate);
-    },
-    instanceOf<T extends StorableKey>(key: T) {
-        return ScalarField.define(Type.instanceOf(globalThis[key]));
-    },
-    manyToOne<T extends Store, K extends ReferencableFields<T["fields"]>>(
-        store: T,
-        on: K,
-    ) {
-        return Relation.define({
-            to: store,
-            mode: "manyToOne",
-            on,
-        });
-    },
-    oneToMany<T extends Store, K extends ReferencableFields<T["fields"]>>(
-        store: T,
-        on: K,
-    ) {
-        return Relation.define({
-            to: store,
-            mode: "oneToMany",
-            on,
-        });
-    },
-    oneToMaybe<T extends Store, K extends ReferencableFields<T["fields"]>>(
-        store: T,
-        on: K,
-    ) {
-        return Relation.define({
-            to: store,
-            mode: "oneToMaybe",
-            on,
-        });
-    },
-    inverseOf<T extends Store, K extends RelationFields<T["fields"]>>(
-        store: T,
-        from: K,
-    ) {
-        const otherMode = store.fields[from];
-        if (typeof otherMode !== "function") {
-            throw new Error("Non-relation cannot have an inverse.");
-        }
-
-        return Relation.define({
-            to: store,
-            mode: invertRelationMode(
-                otherMode().mode as T["fields"][K] extends () => Relation<
-                    infer I
-                >
-                    ? I["mode"]
-                    : never,
-            ),
-            on: from,
-        });
-    },
-};
 
 export type WithTx<
     T extends object,
@@ -126,27 +45,20 @@ export type WithTx<
 
 export abstract class StoreInstance<
     T extends StoreDefinition = StoreDefinition,
-> extends Validated<StoreDefColumns<T>> {
+> extends IDBSchema<StoreDefColumns<T>, StoreDefColumns<T>> {
     abstract readonly name: T["name"];
     abstract readonly primaryKey: FindPrimaryKey<T["fields"]>;
-    protected abstract readonly fields: UnWrapFunctions<T["fields"]>;
-    
 
     protected readonly autoIncrementData?: {
         loaded: boolean;
         value: number;
     };
 
-    constructor(protected readonly db: Database<any>) {
-        const obj = {};
-        super(Type.object(obj) as unknown as IDBSchema<StoreDefColumns<T>>);
-        this.populateSchema(obj);
-    }
-
-    private populateSchema(obj: Dict<IDBSchema>) {
-        for (const [key, item] of this.fieldItems()) {
-            obj[key] = item.schema;
-        }
+    constructor(
+        protected readonly db: Database<any>,
+        protected readonly fields: UnWrapFunctions<T["fields"]>,
+    ) {
+        super({ tag: Tag.OBJECT, data: fields });
     }
 
     async findFirst(
@@ -233,7 +145,7 @@ export abstract class StoreInstance<
         const pk = this.getPrimaryKey();
         if (
             !pk.hasDefault ||
-            pk.schema.tag !== Tag.NUMBER ||
+            pk.tag !== Tag.NUMBER ||
             !this.autoIncrementData?.loaded
         ) {
             return;
@@ -276,7 +188,7 @@ export abstract class StoreInstance<
                 }
                 return ++this.autoIncrementData.value as Out;
             } else {
-                return generatorMap[pk.schema.tag as Tag.NUMBER][
+                return generatorMap[pk.tag as Tag.NUMBER][
                     pk.generator as "now"
                 ]() as Out;
             }
@@ -326,7 +238,7 @@ export type StoreColumns<T extends StoreDefinition> = Simplify<
                 infer D
             >
                 ? RelationColumnType<D>
-                : T["fields"][K] extends Validated<infer E>
+                : T["fields"][K] extends IDBSchema<infer E, any>
                   ? E
                   : never;
         }>
@@ -336,10 +248,11 @@ export type StoreColumns<T extends StoreDefinition> = Simplify<
 export type StoreDefColumns<T extends StoreDefinition> = Simplify<
     PartialOnUndefined<
         RemoveNeverValues<{
-            -readonly [K in keyof T["fields"]]: T["fields"][K] extends Validated<
-                infer E
+            -readonly [K in keyof T["fields"]]: T["fields"][K] extends IDBSchema<
+                infer In,
+                any
             >
-                ? E
+                ? In
                 : never;
         }>
     >
@@ -374,6 +287,9 @@ export function defineStore<N extends string, const F extends object>(def: {
 
         readonly primaryKey = pk!;
         readonly name = def.name;
-        protected readonly fields = unWrapFunctions(fieldValues);
+
+        constructor(db: Database<any>) {
+            super(db, unWrapFunctions(fieldValues));
+        }
     };
 }

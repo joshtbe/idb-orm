@@ -7,7 +7,6 @@ import {
     ValidPrimaryKey,
 } from "../validator";
 import { If, StringKeys } from "../typing/util-types";
-import { Validated } from "./validated";
 
 /**
  * A union of the different relation types
@@ -130,7 +129,7 @@ export type RelationColumnType<
 
 export class Relation<
     T extends RelationDefinition = RelationDefinition,
-> extends Validated<RelationColumnType<T>> {
+> extends IDBSchema<RelationColumnType<T>> {
     readonly to: Store<StoreDefinition & T["to"]>;
     readonly mode: T["mode"];
     readonly on: T["to"]["on"];
@@ -140,7 +139,7 @@ export class Relation<
             def.to.fields[def.on] as
                 | ScalarField<IndexedDbStorable, any>
                 | PrimaryKey
-        ).schema;
+        );
         super(
             (def.mode === "manyToMany" || def.mode === "oneToMany"
                 ? Type.array(schema)

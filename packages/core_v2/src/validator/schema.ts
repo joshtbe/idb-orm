@@ -1,4 +1,4 @@
-import { Dict, Literable, Primitive } from "../typing/util-types";
+import { Dict, If, Literable, Primitive } from "../typing/util-types";
 import { entries } from "../utils";
 import { IndexedDbStorable, ValidConstructors } from "./storeable";
 
@@ -19,24 +19,25 @@ export const enum Tag {
     OBJECT,
     INSTANCEOF,
     UNION,
-    OPTIONAL,
     REQUIRED,
     DEFAULT,
 }
 
 export class IDBSchema<
-    T extends IndexedDbStorable = IndexedDbStorable,
+    TIn extends IndexedDbStorable = IndexedDbStorable,
     TOut extends IndexedDbStorable = IndexedDbStorable,
 > {
     /**
      * THIS IS A TYPE-ONLY FIELD IT DOES NOT EXIST AT RUNTIME
      */
-    declare readonly "~type": T;
+    declare readonly "~type": TIn;
     declare readonly "~output": TOut;
-    constructor(
-        readonly tag: Tag,
-        readonly data: unknown = null,
-    ) {}
+    readonly tag: Tag;
+    readonly data: unknown;
+    constructor(input: IDBSchemaInput<TIn, TOut>) {
+        this.tag = input.tag;
+        this.data = input.data ?? null;
+    }
 
     isPrimitive(): this is IDBSchema<Primitive> {
         switch (this.tag) {
@@ -96,12 +97,25 @@ export class IDBSchema<
                 return `Union<${(this.data as TagDataMap[typeof this.tag])
                     .map((item) => item)
                     .join(" | ")}>`;
+            case Tag.DEFAULT:
+                return `Default<${this.data}>`;
             default:
                 return `Unknown<${JSON.stringify(this.data)}>`;
         }
     }
 
-    validate(value: unknown): value is T {
+    validate(value: unknown): value is TIn {
+        return this.parse(value, true);
+    }
+
+    isOutput(value: unknown): value is TOut {
+        return this.parse(value, false);
+    }
+
+    protected parse<Input extends boolean>(
+        value: unknown,
+        input: Input,
+    ): value is If<Input, TIn, TOut> {
         switch (this.tag) {
             case Tag.LITERAL:
                 return value === this.data;
@@ -123,8 +137,9 @@ export class IDBSchema<
                 return (
                     Array.isArray(value) &&
                     value.every((item) =>
-                        (this.data as TagDataMap[typeof this.tag]).validate(
+                        (this.data as TagDataMap[typeof this.tag]).parse(
                             item,
+                            input,
                         ),
                     )
                 );
@@ -132,8 +147,9 @@ export class IDBSchema<
                 if (!(value instanceof Set)) return false;
                 for (const item of value) {
                     if (
-                        !(this.data as TagDataMap[typeof this.tag]).validate(
+                        !(this.data as TagDataMap[typeof this.tag]).parse(
                             item,
+                            input,
                         )
                     )
                         return false;
@@ -145,7 +161,7 @@ export class IDBSchema<
                 const { key, value: valueSchema } = this
                     .data as TagDataMap[typeof this.tag];
                 for (const [k, v] of value) {
-                    if (!key.validate(k) || !valueSchema.validate(v)) {
+                    if (!key.parse(k, input) || !valueSchema.parse(v, input)) {
                         return false;
                     }
                 }
@@ -156,7 +172,7 @@ export class IDBSchema<
                 const { key, value: valueSchema } = this
                     .data as TagDataMap[typeof this.tag];
                 for (const [k, v] of entries(value)) {
-                    if (!key.validate(k) || !valueSchema.validate(v)) {
+                    if (!key.parse(k, input) || !valueSchema.parse(v, input)) {
                         return false;
                     }
                 }
@@ -171,7 +187,7 @@ export class IDBSchema<
                 for (const [key, prop] of entries(
                     this.data as TagDataMap[typeof this.tag],
                 )) {
-                    if (!prop.validate((value as Dict)[key])) {
+                    if (!prop.parse((value as Dict)[key], input)) {
                         return false;
                     }
                 }
@@ -179,7 +195,15 @@ export class IDBSchema<
             }
             case Tag.UNION:
                 return (this.data as TagDataMap[typeof this.tag]).some((item) =>
-                    item.validate(value),
+                    item.parse(value, input),
+                );
+            case Tag.DEFAULT:
+                return (
+                    (input && typeof value === "undefined") ||
+                    (this.data as TagDataMap[typeof this.tag]).parse(
+                        value,
+                        input,
+                    )
                 );
             default:
                 return false;
@@ -194,6 +218,11 @@ export class IDBSchema<
     }
 }
 
+export interface IDBSchemaInput<_TIn, _TOut> {
+    tag: Tag;
+    data: unknown;
+}
+
 export interface TagDataMap extends Record<Tag, unknown> {
     [Tag.NUMBER]: never;
     [Tag.STRING]: never;
@@ -206,11 +235,11 @@ export interface TagDataMap extends Record<Tag, unknown> {
 
     [Tag.INSTANCEOF]: ValidConstructors;
     [Tag.OBJECT]: Record<string, IDBSchema>;
-    [Tag.OPTIONAL]: IDBSchema;
     [Tag.REQUIRED]: IDBSchema;
     [Tag.UNION]: IDBSchema[];
     [Tag.ARRAY]: IDBSchema;
     [Tag.SET]: IDBSchema;
     [Tag.RECORD]: { key: IDBSchema<string | number>; value: IDBSchema };
     [Tag.MAP]: { key: IDBSchema; value: IDBSchema };
+    [Tag.DEFAULT]: IDBSchema;
 }
